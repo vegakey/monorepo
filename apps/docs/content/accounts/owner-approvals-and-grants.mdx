@@ -1,0 +1,122 @@
+---
+title: Owner approvals and grants
+description: Approve exact actions or delegate execution under an explicit on-chain policy.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="one-execution-interface" />
+<a id="algorithm-custody-and-passkey-use" />
+
+Use the owner root to approve an exact action, or create a grant so another
+authority can execute within an approved policy. Assets stay in the wallet's vault
+PDA. A separate fee payer funds fees and rent.
+
+Use a compatible configured deployment. The local implementation is unaudited.
+
+## Execute an action
+
+Create a [wallet client](/onchain/create-client), initialize it and complete root
+activation. Build instructions with `client.vaultAddress` as their asset authority.
+Select the authorization explicitly:
+
+```ts
+// The configured root approves these exact instructions.
+await client.execute({
+	authority: client.vaultAddress,
+	instructions,
+	authorization: { kind: "owner" },
+});
+
+// A scoped cryptographic delegate proves control of its own key.
+await client.execute({
+	authority: client.vaultAddress,
+	instructions,
+	authorization: {
+		kind: "grant",
+		proof: { kind: "signature", signer: delegate },
+	},
+});
+
+// A scoped native grant requires the enrolled address's runtime signature.
+await client.execute({
+	authority: client.vaultAddress,
+	instructions,
+	authorization: {
+		kind: "grant",
+		proof: { kind: "native", signerAddress, authoritySigner },
+	},
+});
+```
+
+`delegate` is the enrolled `PasskeyWalletSignerConfiguration`. For native grants,
+`signerAddress` identifies the record and `authoritySigner` signs as the enrolled
+wallet. Program PDAs instead use their controlling program's
+[`invoke_signed`](/program-clients#program-pda-integration).
+
+## Create and control a grant
+
+Choose a [policy](/program-permissions#scoped-signature-permissions), retain a fresh
+record keypair and request root approval. This policy allows at most 1 SOL in gross
+transfers to one recipient over ten transactions and one hour:
+
+```ts
+import { permissions, owners, sol } from "@vegakey/sdk/passkey-wallet";
+
+const policy = permissions.transfers({
+	validFrom: chainTime,
+	validUntil: chainTime + 3600n,
+	maxTransactions: 10n,
+	nativeSol: { total: sol("1") },
+	recipients: owners([recipient]),
+});
+
+const grant = await client.createGrant({
+	kind: "signature",
+	signer: delegateRecord,
+	algorithm: delegate.algorithm,
+	publicKey: delegate.publicKey,
+	credential: delegate,
+	policy,
+});
+```
+
+`chainTime` is finalized Unix time in seconds. `delegate.signerAddress` must be
+`delegateRecord`'s address. Signature grants activate by proving possession of the
+selected key. Native grants enroll active, using the same policy:
+
+```ts
+const nativeGrant = await client.createGrant({
+	kind: "native",
+	signer: nativeRecord,
+	authorityAddress: runtimeSignerAddress,
+	policy,
+});
+```
+
+Read `getGrant({ signerAddress })` or `listGrants()`. A snapshot's `executable` flag
+is advisory; the exact action must still satisfy its policy and funding. Closed
+policies are omitted. Revoke with `revokeGrant({ signerAddress })` using the root.
+
+Expiry, revocation or an older scoped epoch permits root-authorized policy
+cleanup. Permissionless cleanup requires expiry; exhaustion alone is insufficient.
+Policy cleanup leaves the signer record for separate root closure. See
+[grant management](/onchain/execution-and-grants) for methods and results.
+
+Retain credentials, record keypairs and signed intents while a creation or execution
+may still land. [Reconcile the original submission](/onchain/transaction-recovery)
+before retrying.
+
+## Authority boundaries
+
+| Authority | What it can do |
+| --- | --- |
+| Immutable root | Execute exact actions and administer grants. No root rotation or lost-root recovery exists. |
+| Signature or native grant | Execute within its policy; cannot administer the wallet. |
+| Subaccount | Use a separate vault with fresh parent-root approval; main-wallet grants do not apply. |
+| Fee payer | Fund fees and rent; payment alone grants no spending authority. |
+| Hosted sign-in or approval receipt | Establish service identity or record approval; does not authorize program execution. |
+
+Revocation stops future execution through that grant. External token allowances
+or rights already created can survive, and other grants retain their authority.
+Signing out or deleting a local key does not revoke an on-chain grant.
+A PQ delegate also leaves the original root's spending authority intact.

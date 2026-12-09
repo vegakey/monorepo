@@ -1,0 +1,58 @@
+---
+title: Installation
+description: Install the iOS SDK, CLI or TypeScript packages.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+## iOS
+
+Requires iOS 18+ or macOS 15+, Xcode 16+ and Swift 6.
+
+In Xcode, choose **File → Add Package Dependencies → Add Local** and select the
+package's `ios` directory. Add `Vegakey` to your app target, plus `VegakeyUI`
+for native account screens or `VegakeyAccountCore` for Foundation-only clients.
+
+For a SwiftPM app, add this to your package dependencies, adjusting the path:
+
+```swift
+.package(path: "../vega/ios")
+```
+
+Add `.product(name: "Vegakey", package: "ios")` to your app target's dependencies.
+The package directory must include `native/VegakeyNative.xcframework`.
+A remote SwiftPM release with the prebuilt framework is pending.
+
+Continue with [iOS setup](/ios-sdk#configure-apple-passkeys).
+
+## CLI
+
+On macOS or Linux:
+
+```sh
+curl -fsSL https://vegakey.org/install.sh | sh
+vega --help
+```
+
+The installer requires `curl` and `sha256sum` or `shasum`. It installs to
+`~/.local/bin/vega`; add `~/.local/bin` to your `PATH`.
+Continue with [agent login](/cli-login).
+
+## TypeScript
+
+In your app:
+
+```sh
+bun install @vegakey/sdk
+```
+
+For React integrations, also install:
+
+```sh
+bun install @vegakey/react react react-dom
+```
+
+Registry publication is pending for the current `0.0.0` workspace packages.
+Continue with [TypeScript setup](/typescript-sdk).
+
+For a runnable checkout-based application, follow [your first transaction](/first-transaction)
+or the [React and Next.js starter guide](/react-and-nextjs).

@@ -1,0 +1,105 @@
+---
+title: Manage sessions
+description: Restore a browser delegate, recover an operation and end access.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use the same deployment, origins and `scope` as [Connect](/typescript-sdk) to
+recover a browser delegate. For Swift, use [Manage iOS sessions](/ios/session-lifecycle).
+
+## Restore on startup
+
+Create the client after browser mount, then observe its retained grant:
+
+```ts
+await wallet.restore({ readOnly: true });
+const state = wallet.getState();
+```
+
+Read-only restoration checks storage and finalized chain state without polling,
+acknowledging delivery or writing storage. It never creates or activates a grant.
+If `state.status` is `"pending"` without a `binding`, offer an explicit
+`wallet.restore()` action to resume the saved approval delivery. An approved
+binding may instead await activation. Preserve recovery state on failure.
+
+<a id="restore-native-capability-separately" />
+## Recover a durable operation
+
+Persist a business `operationId` before calling `wallet.operations.activate`,
+`.transfer` or `.execute`. After reload, recover that exact action:
+
+```ts
+const operation = await wallet.operations.get(operationId);
+if (operation) {
+  const outcome = await operation.reconcile();
+  renderOutcome(outcome);
+}
+```
+
+`operations.get` does not submit. `reconcile()` reads exact chain history once;
+`wait()` polls with a bounded timeout. A pending outcome blocks another mutation.
+Keep the ID after timeout or a lost response; never create a new ID to bypass it.
+Explicit reconciliation marks interrupted prepared work failed if it was never
+signed. See [operation handles](/wallet-session-reference#durable-operation-handles)
+for limits, errors and terminal outcomes.
+
+For interrupted approval, use `restore()` to resume exact delivery.
+`cancelAuthorization()` can cancel an awaiting request;
+`restartAuthorization({ policy })` needs a fresh gesture after safe terminal
+recovery. A committed grant remains recoverable or needs root revocation.
+
+## Observe changes
+
+Read once when attaching a view because `subscribe` does not call the listener
+immediately:
+
+```ts
+import {
+  type NativeWalletSessionState,
+  createVegakeyWalletSessionClient,
+} from "@vegakey/sdk/wallet-session";
+
+export function observeWallet(
+  wallet: ReturnType<typeof createVegakeyWalletSessionClient>,
+  render: (state: NativeWalletSessionState) => void,
+) {
+  const unsubscribe = wallet.subscribe(() => render(wallet.getState()));
+  render(wallet.getState());
+  return unsubscribe;
+}
+```
+
+Status reflects an observation. An active view does not reserve authority;
+execution checks fresh state. Refresh to observe changes made by other clients.
+See [public state](/wallet-session-reference#public-state-and-bindings) for all
+status values. React apps can use [wallet hooks](/react-reference#native-wallet-bindings);
+`restoreOnMount` defaults to false and only performs read-only restoration.
+
+<a id="choose-storage-at-the-provider-boundary" />
+## Keep recovery storage
+
+The default store retains the delegate, delivery and exact signed journal in
+IndexedDB with Web Locks. Storage failures stop actions. Clearing browser data
+can lose the key while its grant stays live; revoke it separately through the
+portal. See [storage requirements](/wallet-session-reference#durable-storage)
+before providing a custom store.
+
+## End a session or revoke a grant
+
+| Action | Effect |
+| --- | --- |
+| `wallet.disconnect()` | Aborts local work and clears the view; the client can restore again. |
+| `wallet.close()` | Disposes the client; recreate it to restore. |
+| Portal sign-out | Ends portal identity. |
+
+All three retain the native grant's authority. Disconnect and close also retain
+durable recovery. Keep unresolved operations until their outcome is known.
+Use [Grant lifecycle](/grant-lifecycle#revoke-the-authority-you-issued) to revoke
+the grant with its root passkey.
+
+## Optional provider-backed identity
+
+Provider identity has a separate lifecycle: its `restore()` confirms authentication
+through the provider, and its grants are session-bound. See
+[Account provider methods](/sdk-reference#client-methods) or
+[Hosted SDK methods](/hosted-reference#session-client-methods) for the client you use.

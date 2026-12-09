@@ -1,0 +1,86 @@
+---
+title: Signature verification
+description: Proof selection, replay protection and immutable root boundaries.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="passkey-unlock-and-software-signing" />
+<a id="native-solana-runtime-authorities" />
+
+The program verifies the selected root or delegate proof before executing its
+committed action. Outer Ed25519 transaction signatures separately authorize fee
+payment and any explicitly committed outer signers.
+
+## Choose the authorizer
+
+| Authorizer | Verification |
+| --- | --- |
+| ML-DSA-44 | Direct verification of a 2,420-byte signature with empty FIPS 204 context. |
+| ES256 | Canonical immediately preceding secp256r1 verifier; readonly Instructions sysvar last. |
+| Falcon-512 | Direct custom signer verification; no browser Falcon credential enrollment. |
+| Winternitz delegate | One-time proof that installs a successor key during activation or execution. |
+| Native authority | Exact enrolled runtime signer; no WebAuthn proof. |
+
+Use `PasskeyWalletAlgorithm` in signing configuration. Native `requestAssertion`
+callbacks return original signed authenticator and JSON bytes. Software
+`signAssertion` synthesizes WebAuthn fields and does not prove user presence or
+verification. Native ML-DSA authenticator compatibility remains unverified.
+
+## What the root approves
+
+A challenge commits the program, wallet, domain, replay value, expiry, operation
+kind and exact encoded action. Use [action and assertion encoders](/onchain/challenge)
+for the wire preimage and bounded WebAuthn profile. Changing the action requires a
+new approval.
+
+Root revocation kinds `13`, `19` and `21` use
+`"vegakey-passkey-wallet-revocation-v1"` and `ownerSequence` as the challenge nonce.
+Other root actions use the global wallet nonce and ordinary challenge domain.
+Every successful root action advances the owner sequence. Delegate activity leaves
+it unchanged, so it cannot stale an emergency revocation during the owner's prompt.
+
+Successful execution consumes the global nonce; scoped execution also consumes
+its independent policy sequence. Sibling grant proofs can coexist, but grant
+execution stales earlier root spending proofs. Failed operations roll back their
+sequence and budget changes. Authenticator counters do not provide replay protection.
+
+Deploy compatible program and clients together. `ownerSequence` uses previously
+reserved wallet bytes `368..376`; older decoders reject it once nonzero. Old signed
+revocations use a different domain and require fresh approval. Updated clients do
+not fall back to the earlier contract.
+
+## What the program checks
+
+The selected replay value must match, counters must have capacity, and root or
+cryptographic assertion expiry accepts `chainTime <= expiry`. A policy instead
+requires `validFrom <= chainTime < validUntil`; native operation deadlines also
+require strict `chainTime < expiry`.
+
+The assertion binds the stored RP ID hash, exact allowed origin, `webauthn.get`
+type, challenge and UP/UV flags. Preserve original signed bytes. Shape validation
+in the SDK does not cryptographically verify a signature. The exact accepted
+flags and JSON restrictions are in [assertion encoding](/onchain/challenge#encodepasskeywalletauthorization).
+
+## Winternitz delegates
+
+Winternitz uses `solana-winternitz` 0.3's DKKW25 target-sum scheme over Keccak-256:
+a 41-byte public key and 849-byte one-time signature. It is delegate-only.
+A proof carries `nextPublicKey[41] || signature[849]`; the current key signs
+`SHA256("vegakey-winternitz-delegate-v1" || assertionMessage[69] || nextPublicKey)`.
+The signer record remains fixed while its current key rotates atomically.
+
+Use durable key reservation and exact-proof recovery. A consumed key cannot sign
+a changed approval. A crash between reservation and saving its proof requires root
+revocation and a fresh grant. Follow [one-time approval recovery](/onchain/approval-recovery)
+for storage, reconciliation and explicit retries.
+
+## Verification boundaries
+
+Initialization binds enrollment bytes using the state-account keypair. Activation
+proves root possession; neither verifies registration attestation. The root, domain,
+RP ID hash and origin list are immutable. There is no root rotation or lost-root
+recovery.
+
+Pin trusted deployment inputs before signing; see [deployment trust](/smart-contract#cluster-and-deployment-trust).
+Hosted identity, message signatures and approval receipts do not substitute for a
+program proof. Adding a PQ delegate leaves the root's authority intact.

@@ -1,0 +1,61 @@
+{
+	"name": "@vegakey/react",
+	"version": "0.0.0",
+	"license": "MIT",
+	"description": "React providers and hooks for Vegakey accounts and native wallet sessions.",
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"require": "./dist/index.cjs"
+		},
+		"./primitives": {
+			"types": "./dist/primitives.d.ts",
+			"import": "./dist/primitives.js",
+			"require": "./dist/primitives.cjs"
+		},
+		"./hosted": {
+			"types": "./dist/hosted-accounts.d.ts",
+			"import": "./dist/hosted-accounts.js",
+			"require": "./dist/hosted-accounts.cjs"
+		},
+		"./accounts": {
+			"types": "./dist/accounts.d.ts",
+			"import": "./dist/accounts.js",
+			"require": "./dist/accounts.cjs"
+		},
+		"./wallet-session": {
+			"types": "./dist/wallet-session.d.ts",
+			"import": "./dist/wallet-session.js",
+			"require": "./dist/wallet-session.cjs"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "just react-build",
+		"check": "just react-check",
+		"typecheck": "just react-typecheck"
+	},
+	"dependencies": {
+		"@base-ui/react": "^1.6.0",
+		"@vegakey/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/react": "^19.1.8",
+		"@types/react-dom": "^19.1.6",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"typescript": "^5.8.3"
+	},
+	"peerDependencies": {
+		"react": "^18.2.0 || ^19.0.0",
+		"react-dom": "^18.2.0 || ^19.0.0"
+	}
+}

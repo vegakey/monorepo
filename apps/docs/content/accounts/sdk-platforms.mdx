@@ -1,0 +1,66 @@
+---
+title: Choose your SDK
+description: Choose an integration for your runtime, account UI and key custody.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use TypeScript for web applications and program clients, Swift for native Apple
+applications, or the CLI for agents. All wallet operations need a compatible
+configured deployment and a funded transaction payer.
+
+<a id="how-the-typescript-flow-works" />
+
+<a id="how-the-ios-flow-works" />
+
+## Integration options
+
+| Integration | Entry point | What it provides |
+| --- | --- | --- |
+| Browser wallet | [TypeScript SDK](/typescript-sdk), `@vegakey/sdk/wallet-session` | Popup approval, a retained non-extractable ES256 delegate, explicit activation and operation recovery. |
+| iOS app | [iOS SDK](/ios-sdk), `Vegakey` and `VegakeyUI` | Account API client, native passkeys, wallet operations and SwiftUI/UIKit presentation. Custom program flows use native signing adapters with host-owned transaction submission. |
+| Agent | [Agent guide](/agent-wallet), `vega agent login` | A local software key and an imported public grant. |
+| MCP | [MCP guide](/agent-mcp), `vega mcp serve` | Local stdio tools using the CLI's key and grant; writes require `--allow-write`. |
+| Web account UI | [Account configuration](/account-configuration), `@vegakey/react` and `@vegakey/widget` | Sign-in, account and approval surfaces with trusted host callbacks. |
+| Program client | [Program clients](/program-clients), `@vegakey/sdk/passkey-wallet` and `/client` | Portable builders and RPC execution with explicit authority and deployment configuration. |
+
+## Follow the same guide sequence
+
+| Task | TypeScript | iOS |
+| --- | --- | --- |
+| Connect | [Connect a wallet](/typescript-sdk) | [Connect a wallet](/ios-sdk#configure-the-client) |
+| Permissions | [Permissions](/permissions) | [Permissions](/ios/permissions) |
+| Grant lifecycle | [Grant lifecycle](/grant-lifecycle) | [Grant lifecycle](/ios/grant-lifecycle) |
+| Manage sessions | [Manage sessions](/session-lifecycle) | [Manage sessions](/ios/session-lifecycle) |
+
+The browser wallet-session client owns a delegate. The Swift account client uses
+the enrolled account-wallet passkey; custom delegated flows need a host that
+prepares and submits program operations.
+
+## What each SDK provides
+
+| Area | TypeScript | iOS |
+| --- | --- | --- |
+| Runtime | Browser clients; separate portable and server entrypoints | iOS 18+ / macOS 15+, Xcode 16+, Swift 6 |
+| Account passkeys | Browser WebAuthn | AuthenticationServices |
+| Optional PRF custody | Application-owned encrypted records | Device-only Keychain records by default |
+| Software cryptography | JavaScript; standard browser delegate uses WebCrypto | Rust key generation and bundled JavaScriptCore signing |
+| Hardware signer | Selected browser/provider flow | Optional Secure Enclave ES256 signer |
+| Account UI | React, widgets and vanilla mounts | SwiftUI views, trays and UIKit controller |
+| Distribution | Workspace packages; package registry publication pending | Local Swift package with generated Rust XCFramework |
+
+Browser clients require WebAuthn, IndexedDB and popup support in the browser.
+Mount React and widget integrations after hydration. See [iOS signing](/ios-signing)
+for native custody and [native UI](/ios-ui) for presentation.
+
+<a id="responsibilities-shared-by-both-integrations" />
+
+## Shared signature formats
+
+Both SDKs support ES256, ML-DSA-44 and Falcon-512 root or delegate signatures,
+and Winternitz rotating delegates. Supported custody depends on the provider.
+The [PRF root helpers](/passkey-wallet-roots) accept ML-DSA-44 and Falcon-512;
+[PRF grant helpers](/passkey-grant-keys) support all four schemes.
+
+Compatible signature bytes do not make browser ciphertext and Keychain records
+interchangeable. There is no automatic cross-platform key migration or device-loss
+recovery. Account login does not prove PRF support or wallet spending authority.

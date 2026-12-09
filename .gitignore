@@ -1,0 +1,81 @@
+# Dependencies and package-manager caches
+node_modules/
+.pnpm-store/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Build and framework output
+dist/
+.next/
+.next-*/
+coverage/
+.turbo/
+.vite/
+*.tsbuildinfo
+output/
+
+# Tests and browser automation
+playwright-report/
+test-results/
+.playwright-cli/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.pid
+*.seed
+*.tmp
+tmp/
+temp/
+.vegakey/
+
+# Editor and operating-system files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Machine-local agent configuration and generated drafts
+/.mcp.json
+/.cursor/mcp.json
+/.codex/config.toml
+/.omp/mcp.json.lock
+/.omp/mcp.json
+/generated_images/
+
+# Misc
+baselines/
+.vercel
+
+# Rust / Solana build output
+/crates/cli/target/
+/programs/**/target/
+/programs/**/.surfpool/
+
+# Alchemy deployment state contains provider identities and runtime secrets.
+.alchemy/
+
+# Build output across all workspaces
+target/
+out/
+.output/
+.cache/
+.parcel-cache/
+.svelte-kit/
+.nuxt/
+.astro/
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+# Account build helpers are source files.
+build/
+!/apps/account/build/

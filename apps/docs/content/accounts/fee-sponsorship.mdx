@@ -1,0 +1,43 @@
+---
+title: Fee sponsorship
+description: Fund wallet fees and rent through a sign-only relayer or local payer.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="local-surfpool" />
+<a id="hosted-developer-environment" />
+<a id="configure-your-integration" />
+
+Supply exactly one of `payer`, `sponsorship` or advanced `sponsor` when creating
+a [wallet client](/onchain/create-client). The payer funds fees and account rent;
+the vault holds spending assets. Paying fees grants no wallet execution authority.
+
+## Connect a sponsor
+
+On a trusted server, configure `sponsorship: { url, authenticationKey }` or use
+`createPasskeyWalletSponsorship` from `@vegakey/sdk/passkey-wallet/sponsorship`.
+Use the trusted HTTPS endpoint and keep the authentication key on the server.
+The helper calls `getPayerSigner` and pins its identity; `signerKey` can pin an
+expected address explicitly.
+
+In a browser, use `createPasskeyWalletSponsorshipProxy({ url })` from the same
+entrypoint and pass it as `sponsor`. The trusted server proxy supplies authentication
+and enforces policy.
+
+Both helpers accept `timeoutMs` (default 15,000; maximum 60,000),
+`maxResponseBytes` (default 65,536; maximum 1,048,576), `signal` and custom `fetch`.
+
+## Signing contract
+
+The relayer must support v1 transactions with explicit resources and the complete
+4,096-byte serialized limit. It adds its signature while preserving the exact
+message and every existing signature, then returns bytes without broadcasting.
+The client validates signatures, simulates, journals, performs final preflight and
+submits once. Follow the same [recovery contract](/onchain/transaction-recovery)
+for local and sponsored transactions. Rejected sponsorship remains an error.
+
+## Sponsorship availability
+
+No public-network sponsor is provisioned. The hosted developer sponsor serves
+only its configured test ledger. Obtain an independently funded relayer and policy
+for the intended programs and rent costs; an RPC endpoint does not supply sponsorship.

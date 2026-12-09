@@ -1,0 +1,56 @@
+[package]
+name = "vegakey-passkey-wallet"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+no-entrypoint = []
+
+[dependencies]
+pinocchio = "=0.9.2"
+solana-ml-dsa = { git = "https://github.com/blueshift-gg/solana-ml-dsa", rev = "a3b2f792bb13a684803cf86246c8e5627195b4e3" }
+solana-falcon512 = { git = "https://github.com/blueshift-gg/solana-falcon512", rev = "0ee114f669c08bbaa37a607eb596db0214bd762f" }
+solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
+solana-winternitz = { git = "https://github.com/blueshift-gg/solana-winternitz", rev = "9f55ff194e4bf568cc7075d4eeceefe35ae2e0bc", default-features = false }
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde-json-core = "=0.6.0"
+
+[dev-dependencies]
+solana-winternitz = { git = "https://github.com/blueshift-gg/solana-winternitz", rev = "9f55ff194e4bf568cc7075d4eeceefe35ae2e0bc", default-features = false, features = [
+	"sign",
+] }
+fips204 = "=0.4.6"
+mollusk-svm = { version = "=0.15.1", features = ["precompiles"] }
+openssl = "=0.10.81"
+pqcrypto-falcon = "=0.4.1"
+pqcrypto-traits = "=0.3.5"
+solana-account = "=4.3.1"
+solana-address = "=2.6.1"
+solana-instruction = "=3.4.1"
+solana-program-error = "=3.0.1"
+solana-message = { version = "=4.4.1", features = ["wincode"] }
+solana-system-interface = { version = "=3.2.0", features = ["wincode"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+overflow-checks = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+# Match the pinned cryptography crates' upstream release arithmetic profile.
+# Wallet arithmetic remains checked and every nonce/budget transition is bounded.
+[profile.release.package.solana-ml-dsa]
+overflow-checks = false
+[profile.release.package.solana-shake]
+overflow-checks = false
+[profile.release.package.solana-falcon512]
+overflow-checks = false

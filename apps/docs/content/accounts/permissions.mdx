@@ -1,0 +1,105 @@
+---
+title: Permissions
+description: Build a scoped wallet policy and show the exact request for approval.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Choose the actions, amounts, recipients and expiry before requesting approval.
+For Swift, use [iOS permissions](/ios/permissions).
+
+<a id="scoped-signature-policies" />
+<a id="playground-payment-permission-matrix" />
+<a id="example-payment-permission-matrix" />
+<a id="additional-policy-controls" />
+<a id="reference-permission-models" />
+<a id="source-details-and-limits" />
+## Wallet permissions
+
+| Mode | Use | Financial boundary |
+| --- | --- | --- |
+| `permissions.transfers` | SOL and exact token transfers to allowed owners | Cumulative gross outgoing budgets; incoming funds do not replenish them. |
+| `permissions.trustedPrograms` | Immediate program addresses and instruction prefixes | No financial cap; programs may make nested calls with the supplied authority. |
+| `permissions.fullExecution` | Arbitrary spending calls | No financial cap; excludes root administration and browser popup approval. |
+
+Each policy has a validity window and transaction count. One atomic batch counts
+as one transaction. Policies have no instruction-count limit or periodic budget
+reset. See [program permissions](/program-permissions) for executor boundaries.
+
+## Build a transfer policy
+
+This example allows 1 SOL and 100 tokens to one recipient for one hour:
+
+```ts
+import type { PublicKey } from "@solana/web3.js";
+import {
+	permissions,
+	owners,
+	exactMints,
+	sol,
+	tokenUnits,
+	unixTime,
+	expiresIn,
+	hours,
+} from "@vegakey/sdk/passkey-wallet";
+
+// The recipient is a validated 32-byte key. chainTime comes from verified chain state.
+export function transferPolicy(
+	recipient: Uint8Array,
+	mint: PublicKey,
+	mintDecimals: number,
+	chainTime: bigint,
+) {
+	const validFrom = unixTime(chainTime);
+	return permissions.transfers({
+		nativeSol: { total: sol(1) },
+		tokens: exactMints([
+			{
+				program: "spl-token",
+				mint,
+				totalRawAmount: tokenUnits("100", mintDecimals),
+			},
+		]),
+		recipients: owners([recipient]),
+		maxTransactions: 10,
+		validFrom,
+		validUntil: expiresIn(hours(1), validFrom),
+	});
+}
+```
+
+Use verified mint decimals and observed finalized chain time. Builders accept a
+web3.js v3 `PublicKey`, canonical base58 address or 32-byte `Uint8Array`.
+For a browser request, use `nativeWalletPermissions.transfers` or
+`.trustedPrograms` and a finite positive transaction count. Pass the resulting
+policy to `wallet.authorize({ policy })` from a gesture.
+
+<a id="account-and-agent-access-matrix" />
+## What the account review shows
+
+The popup derives review rows from the complete canonical policy. It supports
+transfer and trusted-program requests with a finite transaction count and expiry
+within 30 days of finalized chain time. Requested token policies retain their
+exact mint, program and raw-unit budgets. Full execution and unlimited transaction
+counts are outside this flow. The [wallet session reference](/wallet-session-reference#request-a-policy)
+lists the accepted fields.
+
+<a id="describing-a-permission-in-the-ui" />
+## Request account data and grant review
+
+For a custom `VegakeyAccountSurface`, pass `requestedPermissions` for identity
+disclosure and `grantDetails` for policy review. Derive rows from the exact request
+your trusted handler will authorize; display metadata grants no authority.
+Use [SDK enums](/sdk-enums#grant-fields) for units and types and the
+[React review example](/react-reference#permission-and-grant-request-types) for wiring.
+
+## Approve, activate and recover
+
+The main passkey approves enrollment. A cryptographic delegate then needs explicit
+activation before use. Continue with [Grant lifecycle](/grant-lifecycle) and
+[Manage sessions](/session-lifecycle#recover-a-durable-operation).
+
+## Revoke access
+
+Use the portal's Grants page and confirm finalized revocation. Sign-out and local
+disconnect leave the grant live. Follow [Grant lifecycle](/grant-lifecycle#revoke-the-authority-you-issued)
+for replacement and cleanup.

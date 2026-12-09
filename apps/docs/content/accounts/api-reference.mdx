@@ -1,0 +1,159 @@
+---
+title: Hosted API reference
+description: Choose authentication, recover wallet operations and find generated HTTP endpoint schemas.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use the account service origin configured for your deployment. The reference
+uses `https://account.vegakey.org`; wallet execution requires the compatible
+Localnet deployment. Hosted approvals require a configured runtime on a dedicated
+HTTPS approval origin.
+
+The generated endpoint pages and [OpenAPI document](/api/openapi.json) provide
+request bodies, responses, headers and error codes. SDK and MCP methods do not
+imply HTTP endpoints.
+
+<a id="service-origin"></a>
+
+<a id="authentication-and-request-source"></a>
+
+## Authentication
+
+| Surface | Credentials and request source |
+| --- | --- |
+| Browser account wallet | Live identity cookie, matching `expectedAccountId` and exact configured passkey origin. GET may derive origin from `Referer`; POST requires `Origin` and a JSON object. |
+| Public device delivery | Anonymous start; exact `challengeId` and private `deviceCode` for poll, acknowledgement and cancellation. Omit cookies and `Authorization`. |
+| Hosted approval application | Registered `X-Vegakey-App-Id` and application authentication, normally `Authorization: Bearer <application-secret>`. `Origin` must be absent. |
+| Hosted approval browser | Dedicated `__Host-vegakey_approval` cookie. POST requires the exact approval-host `Origin` and `Content-Type: application/json`. |
+
+For wallet GET requests, put `expectedAccountId` in the query; for POST, in the
+JSON body. It must match the cookie session's user ID. The account must have no
+email or a verified email. OAuth bearer tokens do not authenticate wallet routes.
+The cookie identifies the account; an enrolled native passkey approves mutations.
+Origin and account binding provide CSRF protection without an extra token header.
+See [request limits](/api-reference#request-limits) for JSON body limits and
+approval-host ceremony serialization, and [errors](/api-reference#errors) for
+the enclosing host/origin guard response format.
+## Request limits
+
+POST requests use `Content-Type: application/json`. Hosted approval application
+requests allow JSON bodies up to 262144 bytes; public device requests allow
+4096 bytes. Follow each endpoint schema for its exact fields and bounds.
+
+Approval-host ceremonies are serialized across tabs and expire after two
+minutes. Its dedicated cookie and exact origin checks apply independently of
+the account service session. Wallet and approval responses use
+`Cache-Control: no-store`.
+
+## Errors
+
+Wallet errors use `{ error: { code, message } }`; device errors may add `stage`.
+Hosted approval runtime errors use `{ code }` (the unconfigured adapter may add
+`message`). The enclosing API host/origin guard can return HTTP 403 or 421 with
+the wallet-style nested error envelope. An unconfigured host returns HTTP 421
+`host_not_allowed`. Branch on codes, not message text.
+
+<a id="browser-wallet-creation-activation-and-reads"></a>
+
+## Browser wallet
+
+All routes start with `/api/v1/account/wallet`.
+
+| Task | Generated endpoints |
+| --- | --- |
+| Connect or recover wallet setup | [Read state](/api/wallet/state/get), [prepare approval](/api/wallet/connect-options), [complete approval](/api/wallet/connect) |
+| Inspect wallet | [SOL balance](/api/wallet/balance/get), [permissions](/api/wallet/grants/get), [agent enrollments](/api/wallet/agents/get), [approval history](/api/wallet/approvals/get) |
+| Send SOL | [Prepare](/api/wallet/send-options), [submit](/api/wallet/send), [read status](/api/wallet/send/get), [reconcile](/api/wallet/send/reconcile), [acknowledge](/api/wallet/send/acknowledge) |
+| Enroll a grant | [Prepare](/api/wallet/grants/create-options), [submit](/api/wallet/grants/create), [read status](/api/wallet/grants/create/get), [reconcile](/api/wallet/grants/create/reconcile) |
+| Revoke an exact grant | [Prepare](/api/wallet/grants/revoke-options), [submit](/api/wallet/grants/revoke), [read status](/api/wallet/grants/revoke/get), [reconcile](/api/wallet/grants/revoke/reconcile) |
+| Review device access | [Read request](/api/wallet/device/get), [deny before commitment](/api/wallet/device/deny) |
+
+Prepare an operation, obtain its native WebAuthn assertion, then submit the
+assertion with the same `operationId`, account, session and origin. Wallet setup
+uses `connect-options` and `connect`; no separate HTTP activation route exists.
+Grant enrollment can leave the delegate pending: it must separately prove
+possession through the CLI or SDK before executing.
+
+<a id="browser-wallet-actions-and-recovery"></a>
+
+### Recover an action
+
+Keep the exact `operationId` after response loss. GET status inspects without
+broadcasting; POST `reconcile` can resume and broadcast retained approved work.
+It cannot approve an awaiting operation. Results are `none`, `awaiting`,
+`pending`, `confirmed` or `failed`. `confirmed` proves the relevant finalized
+outcome; `pending` remains unresolved. A competing root mutation is blocked by
+`wallet_action_pending`.
+
+A failed read carries `wallet_fresh_approval_required`; mutating recovery returns
+that code with HTTP 409. Resolve the retained operation before approving a
+replacement spend. For interrupted wallet setup, resume the wallet state read.
+Transfer acknowledgement only hides a terminal row from the latest read; exact
+operation reads still return it. It does not settle an unknown outcome.
+
+<a id="device-delivery-endpoints"></a>
+
+## Device delivery
+
+Use the [device delivery flow](/device-api) for start, poll, durable receipt and
+cancellation. These endpoints deliver a public grant; they do not activate a
+delegate or approve spending. Browser review uses cookie-authenticated wallet
+routes, separate from the public device credential.
+
+<a id="hosted-approval-application-api"></a>
+
+## Hosted approvals
+
+Hosted approvals are off-chain messages, actions and service grants. Their
+sessions, receipts and permits advertise `wallet: false` and carry no wallet
+spending authority. Keep application secrets and `sessionToken` on your backend.
+
+Application routes start with `/api/v1/approvals/v1`. Optional `X-Vegakey-App-Origin` selects a registered app origin;
+omission uses the first registered origin.
+
+| Task | Generated endpoints |
+| --- | --- |
+| Inspect service | [Capabilities](/api/approvals/capabilities) |
+| Create request | [Message](/api/approvals/requests/message), [action](/api/approvals/requests/action), [grant](/api/approvals/requests/grant) |
+| Manage request | [Read](/api/approvals/requests/get), [cancel](/api/approvals/requests/cancel) |
+| Verify or consume | [Verify message](/api/approvals/messages/verify), [verify receipt](/api/approvals/approvals/verify), [consume approval](/api/approvals/approvals/consume), [authorize service request](/api/approvals/grants/authorize) |
+| Manage session | [Restore](/api/approvals/session), [read bound request](/api/approvals/requests/status), [list grants](/api/approvals/grants/list), [sign out](/api/approvals/sign-out) |
+| Interactive flow | [Start](/api/approvals/flows), [exchange code](/api/approvals/flows/exchange), [recover result](/api/approvals/flows/result), [cancel](/api/approvals/flows/cancel) |
+
+Request creation binds immutable content to an `idempotencyKey`: exact retries
+reuse the request; changed input conflicts. Receipt verification proves history,
+not live authority. `consume` authorizes one service action with exact idempotent
+retries. `grants/authorize` checks live grant, session, policy and key-bound proof
+against server-derived expected values and records nonce use.
+
+Interactive flows bind the registered return URI, browser, operation, random
+state and SHA-256 PKCE challenge. After a lost exchange response, recover the
+retained result using the same browser binding and state. Cancellation after
+code issuance returns `committed` and cannot undo a grant. Sign-out invalidates
+the application's browser-bound sessions even if the bridge never received its
+token. See each flow schema for expiry and required fields.
+
+<a id="hosted-approval-browser-endpoints"></a>
+
+### Approval browser
+
+Routes start with `/api/v1/approvals/host` on the dedicated approval origin. An
+anonymous host cookie is not an authenticated subject. See [request limits](/api-reference#request-limits)
+for ceremony lifetime and serialization.
+
+| Task | Generated endpoints |
+| --- | --- |
+| Review grants | [Subject-owned grants](/api/approval-host/account/grants) |
+| Review a flow | [Read](/api/approval-host/flows/get), [challenge or deny](/api/approval-host/flows/challenge), [complete](/api/approval-host/flows/complete), [cancel attempt](/api/approval-host/flows/cancel-attempt) |
+| Register | [Options](/api/approval-host/registration/options), [verify](/api/approval-host/registration/verify) |
+| Sign in | [Options](/api/approval-host/sign-in/options), [verify](/api/approval-host/sign-in/verify) |
+
+<a id="sdk-and-mcp-capabilities-without-account-http-routes"></a>
+
+## SDK and RPC operations
+
+Delegate activation, token sends, arbitrary instruction execution, signer and
+subaccount discovery, subaccount mutations and fee sponsorship use their
+[SDK/RPC interfaces](/onchain/client-methods). The account service mounts no
+corresponding HTTP routes or transaction-signing proxy. Native MCP uses the same
+imported grant through [local tools](/agent-mcp).

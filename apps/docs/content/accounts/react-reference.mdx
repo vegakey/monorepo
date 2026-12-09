@@ -1,0 +1,827 @@
+---
+title: React reference
+description: Complete React providers, hooks, account surface props, email adapters and approval review contracts.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use these bindings to observe clients and render web account UI. You supply the
+trusted client and own its lifetime. Use [Connect](/typescript-sdk) to create a
+browser wallet client or [Account provider](/sdk-reference) for address-bearing
+identity. Native Apple UI uses [VegakeyUI](/ios-ui).
+
+## Entry points
+
+The [React and Next.js guide](/react-and-nextjs) walks through starter setup,
+server routes and client ownership using these bindings.
+
+| Import | Exports and purpose |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `@vegakey/react` | Address-bearing account provider and hook, hosted provider and hook and native wallet bindings |
+| `@vegakey/react/accounts` | Identity provider, client construction hook and action hooks without Wallet Standard bindings |
+| `@vegakey/react/wallet-session` | Native wallet provider, state and action hooks with durable operation reads |
+| `@vegakey/react/hosted` | `VegakeyHostedAccountsProvider`, `useVegakeyHostedAccounts` and `VegakeyHostedAccountsProviderProps` for hosted identity bindings |
+| `@vegakey/react/primitives` | Direct Base UI interaction primitives |
+| `@vegakey/widget` | Account launcher, account surface, email sign-in, rounding helper and mark |
+| `@vegakey/widget/vanilla` | Imperative launcher and surface mounts with update/destroy handles |
+| `@vegakey/widget/approval` | `VegakeyApprovalReview`, `VegakeyApprovalReviewProps` and `VegakeyApprovalReviewContent` |
+| `@vegakey/widget/styles.css` | Compiled widget styles |
+
+Import `@vegakey/design-system/styles.css` for page UI and `@vegakey/widget/styles.css` for widget components. Put `data-vegakey-design-system` on your page owner. The account surface also establishes its own design-system boundary and theme. It does not open a dialog or browser window for you.
+
+## Native wallet bindings
+
+Import `VegakeyWalletSessionProvider`, `useWalletSession`, `useAuthorize`,
+`useActivate`, `useTransfer` and `useWalletOperation` from
+`@vegakey/react/wallet-session`. Supply an externally owned
+`createVegakeyWalletSessionClient` instance. The provider does not close or
+disconnect it on unmount. `restoreOnMount` defaults to `false`; enabling it only
+calls `restore({ readOnly: true })` to observe storage/chain state without
+device polling, acknowledgement or storage writes. It never authorizes,
+activates or transfers. Explicit `client.restore()` retains device-delivery
+recovery for a user-driven recovery action.
+
+`useWalletSession()` returns the native public state and `client` plus a read-only
+restore action: `restore`/`execute`, `isPending`, `error`, `data` and `reset()`. Its server
+snapshot is `{ status: "disconnected", closed: false }`. Initialize browser-owned
+clients after commit, retain stable options and dispose the instance at its owner.
+These hooks do not restore an identity token or cookie.
+
+Action hooks return `execute`, the named action, `isPending`, `error`, `data` and
+`reset()`. `useAuthorize().authorize({ policy })` reserves the popup synchronously
+when invoked directly by the event handler. `useActivate().activate(input)` and
+`useTransfer().transfer(input)` call the `operations` namespace and return durable
+handles. They require stable application operation IDs. Handle their rejections.
+`reset()` clears UI state without canceling, retrying or undoing an operation.
+
+```tsx
+import { useTransfer, useWalletOperation } from "@vegakey/react/wallet-session";
+
+export function Payment({ orderId, recipient }: { orderId: string; recipient: string }) {
+	const operationId = `order:${orderId}:payment`;
+	const transfer = useTransfer();
+	const retained = useWalletOperation(operationId);
+	return (
+		<div>
+			<button
+				disabled={transfer.isPending || retained.isPending || retained.isOperationPending}
+				onClick={() => {
+					void transfer
+						.transfer({ operationId, recipient, lamports: 10_000_000n })
+						.then(() => retained.read({ reconcile: true }))
+						.catch(() => {}); // Render the action error and check the retained ID.
+				}}
+			>
+				Send payment
+			</button>
+			<button
+				onClick={() => {
+					void retained.read({ reconcile: true }).catch(() => {});
+				}}
+			>
+				Check payment
+			</button>
+			{(transfer.error != null || retained.error != null) && (
+				<p>Payment needs review. Check its retained outcome.</p>
+			)}
+			{retained.data && <p>Payment {retained.data.outcome}</p>}
+		</div>
+	);
+}
+```
+
+Persist `orderId` in your application; a render or retry must not replace it.
+`useWalletOperation(id)` reads `operations.get(id)` on mount and ID changes and
+follows matching `state.operation` notifications. It never reconciles, submits
+or retries on mount. `isPending` describes a hook invocation;
+`isOperationPending` describes retained prepared/signed work. `read()` loads the
+handle's current retained state; `read({ reconcile: true, signal? })` or `reconcile({ signal? })` reads exact
+chain history. The hook also exposes `execute`, `error`, `data` and `reset()`. A pending outcome keeps the journal and blocks later mutations.
+A button's disabled state alone is not an idempotency guarantee. See
+[wallet session reference](/wallet-session-reference#durable-operation-handles).
+
+## Address-bearing accounts
+
+`VegakeyAccountsProvider` accepts `VegakeyAccountsProviderProps` and observes an
+externally owned `VegakeyAccountClient`. `client` and `children` are required;
+`restoreOnMount` defaults to `true` and silently restores a signed-out client.
+Unmounting releases subscriptions without closing or signing out the client.
+
+`useVegakeyAccounts()` returns `VegakeyAccountState & { client }`. It uses
+`useSyncExternalStore`, switches subscriptions on client replacement and has the
+server snapshot `{ status: "signed-out", session: null }`. Outside its provider
+it throws. Use `isRestoring`, `pendingOperations` and `error` for action feedback;
+observe rejected method promises at the action boundary.
+
+Client methods, account/session/grant types and error codes are defined once in
+[Account provider reference](/sdk-reference#client-methods). The hook adds no
+signing or payment methods.
+
+### Identity action hooks
+
+`useSignIn()`, `useCreateAccount()` and `useSignOut()` use the address-bearing
+account provider. Each returns `execute`, its named action (`signIn`,
+`createAccount` or `signOut`), `isPending`, `error`, `data` and `reset()`.
+Call an action directly from the event handler and handle its rejected promise.
+`reset()` clears presentation state; it does not cancel, repeat or undo work.
+Client state also exposes `pendingOperations` and `error` so a view can observe
+calls started elsewhere. `client.resetError()` clears the client error
+without canceling, retrying or undoing an operation.
+
+`useCreateVegakeyAccountClient(options)` creates a client after commit and returns
+`null` during server rendering and the first render. Memoize `options` to retain
+the client. Cleanup closes only the hook's owned client. You can instead supply
+an externally owned client to `VegakeyAccountsProvider`.
+
+Query-cache integration is consumer-owned. Bind keys to the client, provider and
+audience; invalidate identity data on sign-out or replacement. Read queries must
+not start interactive sign-in or wallet mutations.
+
+### Lifecycle-safe integration
+
+Use the construction hook with memoized provider options. It creates the client
+after commit and closes the owned client during cleanup:
+
+```tsx
+import { useMemo } from "react";
+import { createBrowserPasskeyAdapter, type VegakeyAccountProvider } from "@vegakey/sdk";
+import { useCreateVegakeyAccountClient } from "@vegakey/react/accounts";
+import { VegakeyAccountSurface } from "@vegakey/widget";
+
+export function AccountIntegration({ provider }: { provider: VegakeyAccountProvider }) {
+  const options = useMemo(() => ({
+    provider,
+    passkeys: createBrowserPasskeyAdapter(),
+  }), [provider]);
+  const client = useCreateVegakeyAccountClient(options);
+  return client ? <VegakeyAccountSurface client={client} /> : null;
+}
+```
+
+Import the styles above. Wrap the surface in your presentation, own focus and
+dismissal, and unmount it when closing. Use an explicit `signOut()` action for
+provider revocation.
+
+## Hosted identity bindings
+
+Import `VegakeyHostedAccountsProvider`, `useVegakeyHostedAccounts` and
+`VegakeyHostedAccountsProviderProps` from `@vegakey/react/hosted` or
+`@vegakey/react`.
+
+The provider accepts required `client: VegakeyHostedSession` and `children`, plus
+`restoreOnMount?: boolean` (default `true`). It restores only a signed-out, open,
+idle client and handles restoration rejection. Set false to restore explicitly.
+Unmounting never closes or signs out the caller-owned client.
+
+`useVegakeyHostedAccounts()` returns `VegakeyHostedState & { client }`, observes
+client replacement and throws outside its provider. Its server snapshot is
+`{ session: null, operation: null, closed: false }`. The client has the base
+session type; passing a larger client does not add its action namespaces to the
+hook's declared type. See [hosted methods and state](/hosted-reference#session-client-methods).
+
+Hosted sessions contain a subject and audience, not a Solana address. They cannot
+be passed as the address-bearing client to `VegakeyAccountSurface`.
+
+## Account launcher
+
+`VegakeyAccountButton(props)` is a visual launcher from `@vegakey/widget`. It returns a button and does not connect, authenticate or open a surface by itself. Supply `onClick` to your presentation owner.
+
+Its `VegakeyAccountLauncherProps` supports native button props except `children`
+and `render`, plus these options:
+
+| Prop | Required / default | Behavior |
+| -------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label` | Required `string`; no default | Visible label. Pass `"Sign in"` for sign-in. The account wrapper does not supply this text |
+| `appearance` | Optional; default below | Whole appearance object; supplied objects must include `radius`, `size` and `variant` |
+| Native button props | Optional unless required by your use | `type` defaults to `"button"`; supports `disabled`, `id`, `name`, `value`, `form*`, `tabIndex`, event handlers, `aria-*`, `data-*` and `style: CSSProperties`. `className` is explicitly supported |
+| `animateLabel` | `boolean`, `false` | Animates label changes with reduced-motion support |
+| `badge` | `number \| string`, absent | Decorative badge; does not update accessible text |
+| `connected` | `boolean`, `false` | Decorative connection dot; does not establish a session |
+| `pending` | `boolean`, `false` | Disables the launcher, sets `aria-busy` and renders the pending mark. Supply an action-specific `aria-label`, such as `Checking account`; the default pending label is `Loading` |
+| `iconOnly` | `boolean`, `false` | Renders only the flower; supply `aria-label="Sign in"` or another accessible name |
+| `showMark` | `boolean`, `true` | Leading flower for labeled buttons; icon-only buttons still render the flower |
+| `markSize` | `number \| string`, unset | Defaults to `32` in icon-only mode or `var(--vegakey-launcher-icon-size, 24px)` for a label |
+| `markGap` | `"default" \| "none" \| "tight"`, `"default"` | Leading-mark spacing |
+| `raisedEdge` | `boolean`, `false` | Retained launcher visual option; account styling uses flat controls |
+| `hoverGlow` | `boolean`, `false` | Retained launcher visual option; keep it off for account launchers |
+| `popupOpen` | `boolean`, `false` | Applies the open-popup treatment; does not disable or focus the popup |
+| `trailingIcon` | `ReactNode`, absent | Decorative trailing content |
+| `trailingIconActive` | `boolean`, `false` | Activates the trailing-icon treatment and collapses the leading-mark slot |
+| `style` | `CSSProperties`, absent | Applied after generated appearance and rounding styles |
+
+`children` and `render` are excluded. The shared `VegakeyAccountLauncher` forwards an `HTMLButtonElement` ref. `VegakeyAccountButton` is a function wrapper rather than a `forwardRef` component; use the shared launcher when you need its explicit forwarded-ref contract.
+
+### Complete appearance and theme
+
+```ts
+interface VegakeyAccountLauncherAppearance {
+	readonly radius: "none" | "sm" | "md" | "lg" | "xl" | "pill";
+	readonly size: "xs" | "sm" | "md" | "lg";
+	readonly variant: "solid" | "outline" | "soft";
+	readonly material?: "flat" | "glass";
+	readonly fontWeight?: 400 | 500 | 600 | 700;
+	readonly theme?: {
+		accentColor?: string;
+		backgroundColor?: string;
+		borderColor?: string;
+		ctaColor?: string;
+		ctaForegroundColor?: string;
+		foregroundColor?: string;
+		mutedColor?: string;
+		radius?: string;
+		variant?: "dark" | "default" | "glass" | "white";
+	};
+}
+```
+
+If `appearance` is omitted, the account button uses `radius: "md"`, `size: "md"`, `variant: "solid"` and `theme: { ctaColor: VEGAKEY_LIGHT_COLORS.primary.background, ctaForegroundColor: "#ffffff" }`. It does not merge that default theme into a supplied appearance object. `material` defaults to flat and `fontWeight` is unset, leaving the component's typography in effect. Allo typography uses a fixed `ROND` axis value of 50. The launcher appearance contract is exported as `VegakeyAccountLauncherAppearance`.
+
+Theme color fields map to CSS properties. `appearance.material` chooses flat or
+glass; `theme.variant` alone does not apply a palette. The surface has a separate
+`appearance="light" | "dark"`. Use the same radius and size for both components.
+See [button styling](/button-styling) for examples.
+
+## Account surface
+
+`VegakeyAccountSurface(props)` renders the shared account content from `@vegakey/widget`. It observes `client` directly, so it does not require `VegakeyAccountsProvider`. It returns React content and shows operation failures within the surface. It does not create a provider or own the client's lifetime.
+
+For cookie-only sign-in, omit `client` and supply `emailAuth` plus
+`onAuthenticated`. The callback receives the verified identity after completion;
+explicit grant review instead uses `onApproveSignIn`. The host owns presentation
+and unmounts the surface to cancel local work.
+
+Every public prop is listed here. All optional props are absent by default unless a default is stated.
+
+| Prop | Type | Required / default and behavior |
+| ---------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client` | `VegakeyAccountClient` | Required for address-bearing provider operations; optional for cookie sign-in and native agent setup |
+| `mode` | `"sign-in" \| "agent-access" \| "account" \| "payment-request"` | `"sign-in"`; selects authentication, grant review, account management or payment review |
+| `appearance` | `"light" \| "dark"` | `"light"` |
+| `network` | `"mainnet" \| "testnet" \| "devnet" \| "localnet"` | Display hint before sign-in; provider session chain wins. Without either, the network is unavailable |
+| `buttonStyle` | `VegakeyAccountButtonStyle` below | Defaults to `radius: "md", size: "md"`; shares measured shell and control corners |
+| `emailAuth` | `EmailAuthAdapter` below | Adds email identity to sign-in. Does not issue a smart-wallet session |
+| `emailEnabled` | `boolean` | `true`; set to `false` for passkey-only sign-in, even when `emailAuth` is supplied. Pending email UI is unmounted |
+| `requestingOrigin` | `string` | Trusted host metadata. Only valid HTTP(S) input is used to display its host; do not source it from URL parameters |
+| `security` | `VegakeyAccountSecurityOptions` (`{ readonly showSubdomains?: boolean }`) | `showSubdomains: false`; shortens host display with press/hover disclosure. True displays the full host. IPs and ports remain visible; verification uses the full origin |
+| `requestingAppName` | `string` | Trimmed app name; falls back to requesting host, agent ID in agent mode or `"This app"` |
+| `requestedPermissions` | `readonly VegakeyAccountPermission[]` | Account data display metadata with widget-owned labels and purposes. Shown before authentication; does not require review or suppress `onAuthenticated` |
+| `grantDetails` | `readonly VegakeyGrantDetail[]` | Typed review rows. Nonempty requires review and suppresses `onAuthenticated`; empty alone does not |
+| `signInRequestKind` | `"sign-in" \| "grant"` | `"sign-in"`; `"grant"` requires explicit review and omits the sign-in expiry footer. Supply actual grant expiry with `VegakeyGrantField.Expires` in `grantDetails` |
+| `signInExpiresAt` | `number` | Unix milliseconds for display; defaults to seven days after the sign-in surface opens and stays fixed across rerenders. Confirmed session expiry takes precedence; malformed dates read “Invalid expiry”. The trusted service enforces the actual session lifetime |
+| `signInReviewNotice` | `string` | Host review update retained when changed permissions replace a pending review |
+| `passkeyDeviceName` | `string` | Display name in sign-in review; blank or missing falls back to `"This device"`. It is not a verified authenticator model |
+| `onAuthenticated` | `(user: VegakeyEmailUser) => void` | Final cookie identity sign-in completion, including requested identity permissions; suppressed for explicit grant review |
+| `onApproveSignIn` | `VegakeySignInApprovalHandler` below | Called only after explicit production grant review approval |
+| `agentAccess` | `VegakeyAgentAccessInput` above | Required for provider-managed scope approval when `agentConnection` is absent; missing or invalid details disable approval |
+| `agentConnection` | `VegakeyAgentConnectionOptions` (`{ readonly accountUrl: string }`) | Native agent setup URL: exact HTTPS or loopback origin, with no credentials, path, query or fragment |
+| `paymentRequest` | `VegakeyPaymentRequestDetails` below | Required in payment mode; omission shows a missing-request error |
+| `onApprovePayment` | `(request: VegakeyPaymentRequestDetails, signal: AbortSignal) => Promise<void>` | Host validates, authorizes and executes the exact transfer. Resolve only after trusted confirmation |
+| `onDeposit` | `() => void` | Host funding navigation for payment mode. Without it, only exact currency `"SOL"` gets the internal Deposit path |
+| `demonstrator` | `boolean` | `false`; explicit sample mode. Never issues a provider session or access |
+| `demonstratorPage` | `"sign-in-review" \| "email-review" \| "deposit" \| "receive"` | Selects a sample entry page only when `demonstrator` is true; funding pages apply to account or payment mode |
+| `sendRecipient` | `string` | Read-only demonstrator recipient; follows prop changes. Omitted requires entry |
+| `devnetWallet` | `VegakeyDevnetWallet` below | Only used in a Devnet demonstrator with no provider session |
+| `devnetWalletError` | `string` | Host's Devnet initialization failure |
+| `demoWalletLoading` | `boolean` | `false`; disabled test-wallet layout during initialization without a provider session. Clear on success or error |
+| `testnetWallet` | `VegakeyDevnetWallet` | Only used in a Testnet demonstrator with no provider session |
+| `testnetWalletError` | `string` | Host's Testnet initialization failure |
+| `localnetWallet` | `VegakeyDevnetWallet` | Only used in a Localnet demonstrator with no provider session |
+| `localnetWalletError` | `string` | Host's Localnet initialization failure |
+| `onPasskeyDemo` | `(signal: AbortSignal) => Promise<"created" \| "verified">` | Optional browser ceremony in demonstrator sign-in; result is display state only |
+| `onApproveDemoSignIn` | `(signal: AbortSignal) => Promise<void>` | Optional local ceremony after demonstrator passkey review approval; never calls the production approval handler |
+| `onVerifyPasskey` | `(signal: AbortSignal) => Promise<void>` | Optional device assertion check from account management; does not establish wallet control or a provider session |
+| `loading` | `boolean` | `false`; displays measured skeletons and blocks relevant actions without starting a provider request |
+| `onClose` | `() => void` | Adds Close control and is called after successful sign-in review approval; your host dismisses the presentation |
+| `onDeny` | `() => void` | Called after explicit Deny or payment Reject; does not call the account provider |
+| `titleId` | `string` | ID for the rendered heading; your dialog can reference it |
+| `descriptionId` | `string` | ID for the rendered description; your dialog can reference it |
+
+The surface does not accept arbitrary native section props, `children`, a theme object or a direct `onchainSession` prop. Hosts can read on-chain policy through the optional wallet adapter’s `getSession` method below; account management does not call it or show a session panel.
+
+### Permission and grant request types
+
+Use [SDK enums](/sdk-enums) for every permission, grant field and unit. Build
+review rows from the exact request your trusted handler will authorize. For
+example, given a validated SOL policy and recipient:
+
+```tsx
+import { VegakeyAccountSurface, VegakeyGrantField, type VegakeyGrantDetail } from "@vegakey/widget";
+
+const grantDetails: readonly VegakeyGrantDetail[] = [
+  { field: VegakeyGrantField.SpendingLimit, value: approvedLamports },
+  { field: VegakeyGrantField.Recipient, value: recipientAddress },
+  { field: VegakeyGrantField.Transactions, value: policy.maxTransactions },
+  { field: VegakeyGrantField.Expires, value: policy.validUntil * 1_000_000_000n },
+];
+
+<VegakeyAccountSurface
+  client={client}
+  signInRequestKind="grant"
+  grantDetails={grantDetails}
+  onApproveSignIn={approveExactRequest}
+/>;
+```
+
+`approvedLamports` must come from the policy's explicit cap.
+Display rows do not enforce that cap.
+
+### Authentication and app approval lifecycle
+
+`requestedPermissions` discloses identity data without a second approval.
+`signInRequestKind="grant"` or nonempty `grantDetails` requires explicit review,
+suppresses `onAuthenticated` and invokes `onApproveSignIn` after Approve. An empty
+row array alone does not. Include the actual grant deadline through `Expires`.
+
+```ts
+type VegakeySignInApprovalIdentity =
+	| { method: "email"; user: VegakeyEmailUser }
+	| { method: "account"; user: VegakeyEmailUser }
+	| { method: "passkey"; session: VegakeyAccountSession };
+
+type VegakeySignInApprovalHandler = (
+	identity: VegakeySignInApprovalIdentity,
+	signal: AbortSignal,
+) => void | Promise<void>;
+```
+
+For a grant request, `getSessionSnapshot()` can supply confirmed cookie identity
+while optional `restoreSession()` (or `getSession()`) refreshes display state.
+Return null for signed out and undefined for unknown. Approve reconfirms the live
+cookie account by stable ID, or checks the current provider session and expiry,
+before calling the handler. Identity uses `method: "account"` without email and
+`"email"` otherwise. A missing handler errors; rejection keeps review open.
+Deny leaves identity authenticated.
+
+Changing request props, client, adapter or callback resets review and aborts
+pending work, as does unmount. Keep those objects stable while deciding. The
+handler must honor its signal and enforce the exact request on your service;
+local abort cannot undo a remote commit.
+
+Agent mode uses the provider grant method after sign-in and approval, or hands
+setup to the portal when `agentConnection` is supplied. Entering a connection code
+does not approve a grant. Account mode lists and revokes provider grants.
+
+`onVerifyPasskey` offers an independent device check. Its promise changes
+“Not verified” to “Verified on this device”; rejection shows an error. Pending
+checks block duplicates. Handler/disabled changes and unmount abort the signal
+and discard late completion. This check does not link a passkey or grant wallet
+authority. Without a handler, a provider passkey reads “Used to sign in” and an
+independent browser wallet reads “Not linked”.
+
+### Payment display and execution
+
+```ts
+type VegakeyPaymentRequestDetails = {
+	id: string;
+	amount: string;
+	currency: string;
+	recipient: string;
+	note?: string;
+	accountLabel: string;
+	networkLabel: string;
+	funding: { status: "required"; shortfall: string } | { status: "ready" };
+};
+```
+
+All fields without `?` are required and have no default. `id` identifies the immutable host request. Amount and shortfall are formatted display strings, not executable quantities. `recipient`, account label and network label are display data. The surface replaces the request's `networkLabel` with its effective provider or configured network label before rendering and calling `onApprovePayment`. A missing or empty note displays “Not supplied”.
+
+When funding is required, Pay is unavailable and Deposit delegates navigation. Non-SOL requests require `onDeposit`; they never fall back to SOL funding. When ready, Pay requires a production approval handler. Duplicate approval is blocked while pending and after completion. Callback rejection shows “Payment failed. Try again.” and allows retry. Reject settles the local review and invokes `onDeny`.
+
+A changed request snapshot, network, session or demonstrator state resets the payment review and aborts the retired approval. Unmounting aborts pending approval too. The host owns authentication, exact amount and recipient validation, balance checks, execution, confirmation and deduplication by immutable request ID. Demonstrator Pay only completes the preview and skips the production handler. The SDK adds no `sendPayment` method.
+
+### Test-wallet adapter and on-chain session
+
+The historical type name `VegakeyDevnetWallet` now also supports Localnet and Testnet adapters. It remains an explicit demonstrator dependency.
+
+```ts
+interface VegakeyDevnetWallet {
+	readonly address: string;
+	readonly network?: "localnet" | "devnet" | "testnet";
+	getBalance(): Promise<bigint>;
+	getSession?: (signal?: AbortSignal) => Promise<VegakeyOnchainSession>;
+	requestAirdrop(): Promise<string>;
+	sendSol(input: { recipient: string; amount: string; signal?: AbortSignal }): Promise<string>;
+}
+
+type VegakeyOnchainSession =
+	| { readonly status: "none" }
+	| {
+			readonly status: "active" | "expired" | "exhausted";
+			readonly key: string;
+			readonly recipient: string;
+			readonly remainingLamports: bigint;
+			readonly deadline: bigint;
+			readonly chainTime: bigint;
+	  };
+```
+
+Required fields are shown without `?`. `getBalance` returns lamports and `sendSol`
+accepts decimal SOL, resolving only after confirmation. Standalone controls
+default to Devnet; the surface chooses its configured test-network adapter.
+`requestAirdrop` remains an adapter method with no shared faucet UI.
+
+Use `preloadAccountWalletDisplay(wallet)` and
+`preloadAccountReceive(wallet.address)` before presentation.
+`getAccountWalletDisplaySnapshot(wallet)` returns `{ balance, error, refreshing,
+observedAt }`; `seedAccountWalletDisplay(wallet, balance)` seeds trusted display
+data. Replace the adapter when account, network or binding changes. Cached balance
+does not authorize spending.
+
+`getSession` is an optional host read; account management does not call it.
+`key` and `recipient` are addresses, `remainingLamports` is a budget, and `deadline`
+and `chainTime` are bigint Unix seconds. This snapshot does not prove possession;
+the adapter validates deployment, account ownership and chain state.
+
+Wallet views block duplicate sends. With `onClose`, Send waits for confirmation,
+shows Confirmed for 1.5 seconds and closes. Receive uses the provider or selected
+test-wallet address and stays empty without one. The Solana Pay QR has no network;
+the sending wallet must select the same one.
+
+## Sign-out confirmation
+
+`VegakeySignOutDialog` from `@vegakey/widget` provides the shared confirmation modal used by the account portal:
+
+```tsx
+<VegakeySignOutDialog
+	open={signOutOpen}
+	onOpenChange={setSignOutOpen}
+	onSignOut={() => accountService.signOut()}
+	appearance="dark"
+/>
+```
+
+The host controls visibility and supplies `onSignOut(): Promise<void>`. The callback runs only after explicit confirmation. Resolve only when the session has ended and reject on failure. The dialog prevents duplicate requests and dismissal while pending, shows failures inline and closes after success. Idle dismissal preserves the session and returns focus to the launcher. `appearance` defaults to `light`.
+
+The guidance explains how to return with Continue with passkey and the saved passkey. Signing out does not delete the account or its passkey. The component does not revoke agent grants or create a recovery method.
+
+## Vanilla mounts
+
+Import `mountVegakeyAccountButton` and `mountVegakeyAccountSurface` from `@vegakey/widget/vanilla` when the host does not use React. Both require a browser target `Element | string` (CSS selector) and complete component options:
+
+| Function | Options | Handle |
+| --------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------ |
+| `mountVegakeyAccountButton(target, options)` | `VegakeyAccountButtonMountOptions`, the [launcher props](#account-launcher) | `MountedVegakeyAccountButton` |
+| `mountVegakeyAccountSurface(target, options)` | `VegakeyAccountSurfaceMountOptions`, the [surface props](#account-surface) | `MountedVegakeyAccountSurface` |
+
+Both handles expose `update(options): void`, which replaces all options, and idempotent `destroy(): void`, which unmounts content and releases subscriptions and pending local work. Destroy does not sign out or close the caller-owned client. Updating a destroyed handle, mounting twice on one element or resolving a missing selector throws. After destroy, that element can host a fresh mount.
+
+Import the same styles and establish the page design-system boundary described under [Entry points](#entry-points). The host owns presentation, focus and dismissal; destroy the surface when closing. Resolve approval callbacks only after trusted confirmation and reconcile any remotely accepted operation before retrying.
+
+## Shared passkey sign-in control
+
+Continue with passkey authenticates existing credentials; cancellation never starts registration. See [Sign in](/sign-in#continue-with-a-passkey) for the shared flow.
+
+## Email identity component
+
+`VegakeyEmailSignIn(props)` is also exported independently from `@vegakey/widget`. It returns the email flow and uses the surrounding Vegakey theme and rounding context when present. It does not create an account client or issue a Solana session.
+
+```ts
+type VegakeyEmailUser = (
+	{ id?: string; email: string; name: string } | { id: string; email: null; name: string }
+) & { sessionExpiresAt?: number };
+
+interface EmailAuthAdapter {
+	hasRememberedAccount?(): true | undefined;
+	hasRememberedPasskey?(): boolean | undefined;
+	tryImmediateSignIn?(input: { signal: AbortSignal }): Promise<ImmediatePasskeySignInResult>;
+	createAccountWithPasskey?(input: { signal: AbortSignal }): Promise<VegakeyEmailUser>;
+	signInWithPasskey?(input: { signal: AbortSignal }): Promise<VegakeyEmailUser>;
+	signInWithPhone?(input: { signal: AbortSignal }): Promise<VegakeyEmailUser>;
+	readonly verificationMode?: "sign-in";
+	readonly passkeyRequired?: boolean;
+	prepareSignIn?(input: { signal: AbortSignal; expectedIdentity: VegakeyEmailUser }): Promise<void>;
+	hasPasskey?(input: { signal: AbortSignal; expectedIdentity: VegakeyEmailUser }): Promise<boolean>;
+	createPasskey?(input: {
+		signal: AbortSignal;
+		expectedIdentity?: VegakeyEmailUser;
+	}): Promise<void>;
+	start(input: { email: string }): Promise<{ next: "password" | "verification" }>;
+	verify(input: { email: string; otp: string }): Promise<void>;
+	password(input: { email: string; password: string; mode: "create" | "sign-in" }): Promise<void>;
+	getSessionSnapshot?(): VegakeyEmailUser | null | undefined;
+	restoreSession?(): Promise<VegakeyEmailUser | null>;
+	getSession(): Promise<VegakeyEmailUser | null>;
+}
+
+type EmailSignInStep =
+	| "identifier"
+	| "password"
+	| "verification"
+	| "create-password"
+	| "create-passkey"
+	| "finish-wallet"
+	| "complete";
+
+interface VegakeyEmailSignInProps {
+	adapter: EmailAuthAdapter;
+	disabled?: boolean;
+	onAuthenticated?: (user: VegakeyEmailUser) => void;
+	onStepChange?: (step: EmailSignInStep, email: string) => void;
+	onPendingChange?: (pending: boolean, feedback?: "inline" | "surface") => void;
+	showStepHeading?: boolean;
+}
+```
+
+| Prop or adapter option | Required / default | Contract |
+| -------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adapter` | Required | Implements every non-optional method above |
+| `sessionExpiresAt` | Optional on `VegakeyEmailUser` | Fixed service deadline in Unix milliseconds. Reads never extend it; clear retained app identity with the expiry watcher below. Built-in service responses require a valid deadline. |
+| `restoreSession` | Absent | Optional display restoration; falls back to `getSession`. Explicit approval always calls `getSession`. |
+| `disabled` | `false` | Blocks operations; changing it invalidates pending work |
+| `onAuthenticated` | Absent | Called with confirmed user after completion |
+| `onStepChange` | Absent | Called when moving steps with the current normalized email |
+| `onPendingChange` | Absent | Reports pending work. Email start and resend use `"inline"`; final verification, password and enrollment use `"surface"`. Omitted feedback uses `"surface"`. |
+| `showStepHeading` | `true` | False when the enclosing surface supplies its heading |
+| `verificationMode` | Unset | Unset retains verify → create-password flow; `"sign-in"` confirms a cookie session after verification |
+| `passkeyRequired` | `false` | Requires passkey setup before email sign-in can complete and hides Not now. Playground enables this for wallet onboarding. |
+| `prepareSignIn` | Absent | Finishes host setup after email verification or enrollment and before completion. Rechecks the cookie identity after setup. Playground uses it to finish an interrupted wallet with its existing passkey. |
+| `hasPasskey` | Absent | Checks server enrollment for the confirmed cookie account. `true` skips email onboarding creation; `false` starts optional first enrollment. Errors never count as an empty inventory. |
+| `createPasskey` | Absent | In email-code sign-in mode, attempts optional enrollment unless `hasPasskey` confirms an existing credential and offers retry or Not now after failure |
+| `createAccountWithPasskey` | Absent | Programmatic registration helper for a cookie account without email. Shared sign-in never invokes it. Recovery reuses the exact enrolled credential. |
+| `hasRememberedAccount` | Absent | Origin-local remembered-account history. Returns `true` for known verified account history or `undefined` when unknown. It never proves credential availability, establishes a session or selects registration. |
+| `hasRememberedPasskey` | Absent | Origin-local passkey-specific history hint. It never selects registration or grants authority. Missing history is unknown and never proves account absence. |
+| `tryImmediateSignIn` | Absent | Tries a native local credential offer during active user activation. Returns authenticated with a confirmed user, not-completed or unsupported; no result proves credential absence. |
+| `signInWithPasskey` | Absent | In `VegakeyAccountSurface`, authenticates the cookie account and returns the confirmed user. Takes precedence over provider or local-demo passkey sign-in, including with email entry hidden. |
+| `signInWithPhone` | Absent | Offers Use a phone when email entry is hidden. Requests browser-owned cross-device pairing and returns the confirmed cookie account through the same identity sign-in flow. Separate grant requests retain explicit review. The browser controls QR presentation. |
+
+`watchAccountSessionExpiry(user: VegakeyEmailUser | null | undefined, onExpire: () => void): () => void` is exported from `@vegakey/widget`. It observes the fixed deadline and returns timer/wake-listener cleanup; no deadline means no timer. See the [expiry integration](/sign-in) for `useEffect` usage. Local expiry clears display identity; the backend still verifies live sessions and separately approved grants retain their own lifetime.
+
+Remembered-account helpers retain only an origin-local boolean after verified
+success. IndexedDB falls back to memory; missing storage/history means unknown,
+never account absence. Sign-out and expiry do not remove this hint.
+`restoreRememberedAccount(): Promise<true | undefined>` hydrates it,
+`hasRememberedAccount(): true | undefined` reads it and
+`rememberAccount(): Promise<void>` records trusted success. Passkey history is a
+separate hint; neither hint authenticates or selects registration.
+
+The adapter receives normalized lowercase email. `start` chooses password or a
+six-digit code; resend calls it again with a 30-second cooldown. Passwords accept
+8–128 characters and use `mode: "create"` only from `create-password`. Password
+completion and email-code sign-in reconfirm matching email through `getSession`.
+
+In `verificationMode: "sign-in"`, successful verification confirms cookie
+identity. `hasPasskey` skips creation for an existing credential; only an empty
+inventory permits first enrollment. Failures remain errors. Retry rereads
+inventory; retry and Not now reconfirm identity. `passkeyRequired` hides Not now
+and keeps cancelled setup open. `prepareSignIn` must finish before completion,
+including for an existing credential. Completion calls `onAuthenticated`.
+Without this mode, verification proceeds to `create-password`.
+
+Adapter/disabled changes and unmount invalidate pending results and abort passkey
+signals. `start`, `verify`, `password` and `getSession` have no signal and can
+finish remotely. Pending work blocks duplicates; errors render the supplied
+Error/DOMException message or a generic retry message. Remount to reset flow state.
+
+### Account service helpers
+
+All helpers below are exported from `@vegakey/widget`, use your trusted account
+service under `/api/v1/account` and default `fetcher` to global `fetch`. They send
+cookies and require confirmed identity. Native ceremonies require a secure context
+and native WebAuthn JSON support. Authentication failures need sign-in again.
+Compare stable IDs; two absent emails never identify the same account.
+
+Enrollment helpers prefer ML-DSA-44 with ES256 compatibility. Explicit
+`algorithm: PasskeyWalletAlgorithm.MlDsa44` requires native authenticator support
+and rejects rather than falling back to ES256.
+
+`AccountPasskeyWalletPendingError` retains `credentialId` and `expectedIdentity`
+after interrupted enrollment/setup. Call `resume({ signal })` to finish with the
+same account and credential; never register a replacement to retry. A wallet's
+existing immutable root cannot be replaced by enrolling another sign-in passkey.
+
+### `hasEmailAccountPasskey`
+
+```ts
+declare function hasEmailAccountPasskey(
+	input: { signal: AbortSignal; expectedIdentity: VegakeyEmailUser },
+	fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<boolean>;
+```
+
+Use for `EmailAuthAdapter.hasPasskey`. It confirms the expected account, reads
+`/passkeys` and reconfirms identity. A valid empty list returns false; a nonempty
+list returns true. Failed/malformed reads and changed accounts reject. Enrollment
+inventory does not prove this device can use the credential or prevent explicit
+Add passkey.
+
+### `createEmailAccountPasskey`
+
+```ts
+import { PasskeyWalletAlgorithm } from "@vegakey/sdk/passkey-wallet";
+
+function createEmailAccountPasskey(
+	input: {
+		signal: AbortSignal;
+		expectedIdentity?: VegakeyEmailUser;
+		algorithm?: PasskeyWalletAlgorithm.MlDsa44;
+		authenticator?: "hybrid";
+	},
+	fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<void>;
+```
+
+Enrolls on the authenticated account. Without a wallet binding, it initializes
+and activates the wallet using that same credential and fresh possession proof.
+A ready wallet skips root setup for an additional credential. Supplied
+`expectedIdentity` is checked before and after enrollment/setup. Interrupted work
+uses the retained error's `resume` method above.
+
+### `createPasskeyAccount`
+
+```ts
+declare function createPasskeyAccount(
+	input: { signal: AbortSignal },
+	fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<VegakeyEmailUser>;
+```
+
+Registers a cookie account without email, then initializes its wallet with the
+same credential. It returns a stable `id`, `email: null` and name. Shared sign-in
+does not invoke this programmatic helper. It creates no app delegate grant.
+
+### Identity-only passkey registration
+
+Both helpers are exported from `@vegakey/widget` and return the confirmed cookie identity plus the exact enrolled credential ID:
+
+```ts
+import { PasskeyWalletAlgorithm } from "@vegakey/sdk/passkey-wallet";
+
+function registerPasskeyAccount(
+	input: { signal: AbortSignal },
+	fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<{ user: VegakeyEmailUser; credentialId: string }>;
+
+function registerEmailAccountPasskey(
+	input: {
+		signal: AbortSignal;
+		expectedIdentity?: VegakeyEmailUser;
+		authenticator?: "hybrid";
+		algorithm?: PasskeyWalletAlgorithm.MlDsa44;
+	},
+	fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<{ user: VegakeyEmailUser; credentialId: string }>;
+```
+
+`registerPasskeyAccount` creates identity without email;
+`registerEmailAccountPasskey` enrolls on an authenticated account. They return
+confirmed identity and the exact credential ID, with no wallet calls. Retain both
+for separate wallet approval; interrupted confirmation uses `resume` above.
+
+### `createAccountWalletService`
+
+`createAccountWalletService(fetcher?)` from `@vegakey/widget` defaults to global `fetch` and returns:
+
+| Method | Result and contract |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getWallet({ expectedIdentity, signal })` | `Promise<VegakeyProgramWallet \| null>`; reads a ready binding for the confirmed account without creating one |
+| `connect({ expectedIdentity, signal, credentialId? })` | `Promise<VegakeyProgramWallet>`; obtains separate native wallet approval, settles retained setup and reconfirms identity. Supply the exact newly enrolled credential ID; an existing root cannot be replaced |
+| `asWallet(binding, expectedIdentity)` | `VegakeyDevnetWallet`; binds balance, receive and exact SOL transfer operations to that identity and wallet. Transfer requires its own approval and reconciles retained work before another send |
+
+`expectedIdentity: VegakeyEmailUser` and `signal: AbortSignal` are required for both async methods; `credentialId?: string` targets enrollment recovery. `asWallet` requires both arguments. The exported `VegakeyProgramWallet` contains required string fields `accountId`, `passkeyId`, `credentialId`, `programAddress`, `walletAddress`, `address`, `genesisHash`, `rpId`; required `network: "localnet" | "devnet" | "testnet"` and `origins: readonly string[]`; and optional `credentialTransports: readonly AuthenticatorTransport[]`. Routing metadata does not prove credential availability. These helpers require the trusted account service and compatible deployment. Keep interrupted setup tied to the same account and credential; see [native account and wallet flow](/account-configuration#native-account-and-wallet-flow).
+
+### `tryImmediateAccountPasskeySignIn`
+
+```ts
+type ImmediatePasskeySignInResult =
+  | { status: "authenticated"; user: VegakeyEmailUser }
+  | { status: "not-completed" }
+  | { status: "unsupported" };
+
+declare function tryImmediateAccountPasskeySignIn(
+  input: { signal: AbortSignal },
+  fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<ImmediatePasskeySignInResult>;
+```
+
+Use for `EmailAuthAdapter.tryImmediateSignIn`. It requires
+`getClientCapabilities().immediateGet === true`, active user activation and a
+compatible discoverable request, otherwise returns `unsupported`. It never opens
+a blocking fallback. Native dismissal/empty results return `not-completed`;
+service verification failures reject. Neither branch proves account absence or
+justifies registration.
+
+Immediate UI cannot accept a native signal; the helper checks abort before
+verification and discards late native results. Once posted, verification can
+finish remotely. Explicit portal sign-out suppresses entry preflight.
+
+### `signInEmailAccountPasskey`
+
+```ts
+function signInEmailAccountPasskey(
+	input: { signal: AbortSignal; authenticator?: "hybrid" },
+	fetcher?: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<VegakeyEmailUser>;
+```
+
+Use for `EmailAuthAdapter.signInWithPasskey`. It requests server options, obtains
+a native assertion with required user verification, posts it for verification
+and confirms the cookie account through `/session`. It preserves the server RP
+and origin policy and cannot silently switch an existing cookie account's email.
+Connect a wallet separately through `createAccountWalletService().connect()`.
+
+For `signInWithPhone`, set `authenticator: "hybrid"`. Only the browser hint changes;
+challenge, credential restrictions and verification remain server-controlled.
+The browser owns pairing QR presentation and authenticator fallback.
+
+The signal cancels challenge reads and the native prompt. After verification is
+posted, the helper drains its response before settling cancellation so the host
+can finish that operation before signing out. Cancellation does not undo an
+accepted remote sign-in.
+
+## Shared rounding helper
+
+```ts
+type VegakeyAccountButtonStyle = {
+	readonly radius: "none" | "sm" | "md" | "lg" | "xl" | "pill";
+	readonly size: "xs" | "sm" | "md" | "lg";
+};
+
+function getVegakeyAccountRounding(buttonStyle?: VegakeyAccountButtonStyle): {
+	radius: number;
+	shellRadius: number;
+	shape: "continuous" | "pill";
+	style: CSSProperties & Record<string, string | number | undefined>;
+};
+```
+
+The optional argument defaults to `{ radius: "md", size: "md" }`; `radius` and `size` are required when supplying an object. This synchronous helper has no client or browser lifecycle. It returns the measured control radius, shell radius capped at 32px, shape and matching CSS fallback properties. Typography uses the fixed Allo `ROND` axis value of 50. Use `style` on your presentation shell and pass the same `buttonStyle` to the account surface and launcher appearance.
+
+`none` returns zero and square controls. `sm` returns 8px. `md` and retained `lg` return 16px. `pill` returns 9999px for controls and `shape: "pill"`; its shell remains capped at 32px. `xl` derives radius from half the button height minus 4px, rounded to the 4px grid: 12px for `xs`, 16px for `sm`, 20px for `md` and 28px for `lg`. Other styles use `shape: "continuous"`.
+
+`style` sets `borderRadius`, `cornerShape`, `--vegakey-account-radius`, `--vegakey-account-control-corner-shape`, `--vegakey-account-inner-radius`, `--vegakey-interactive-radius` and `--vegakey-field-radius`. Inner radius is capped at 8px. The helper expects the typed enum values; it does not validate arbitrary runtime strings.
+
+## Hosted approval review
+
+The actual public component is `VegakeyApprovalReview` from `@vegakey/widget/approval`. There is no `VegakeyApprovalSurface` export. This component presents trusted request facts and decision callbacks. The trusted host starts and verifies a fresh assertion after Approve.
+
+```ts
+type VegakeyApprovalReviewContent =
+	| { kind: "message"; message: string; purpose: string }
+	| {
+			kind: "action";
+			type: string;
+			resource: string;
+			parameters: unknown;
+			description?: string;
+	  }
+	| {
+			kind: "grant";
+			agent: { id: string; name: string; publicKey: unknown };
+			policy: unknown;
+	  };
+
+interface VegakeyApprovalReviewProps {
+	appName: string;
+	requestingOrigin: string;
+	subject: string;
+	expiresAt: number;
+	context?: { wallet: string; network: string };
+	content: VegakeyApprovalReviewContent;
+	signedRequest?: unknown;
+	busy?: boolean;
+	error?: string;
+	onApprove(): void;
+	onDeny(): void;
+}
+```
+
+All fields without `?` are required and have no default. `expiresAt` is Unix milliseconds. `context`, `signedRequest` and `error` default to absent. `busy` defaults to false. Context displays wallet and network labels without asserting wallet authority. `signedRequest` adds a “Full signed request” disclosure. Content selects the message, action or grant title and payload. Optional action description appears above the details.
+
+The component returns a review section. It disables both decisions while `busy` and changes approval text to “Waiting for passkey…”. `error` renders an alert. It does not await callbacks, set busy state, catch their errors, cancel requests, enforce expiry or complete authentication. Your host owns all those transitions and must catch asynchronous work launched by its `void` callbacks. Pass valid finite expiry and JSON-serializable payloads; date formatting and JSON serialization can throw for invalid dates, cyclic objects or unsupported JSON values such as `bigint`.
+
+Facts must come from your trusted account service. URL display parameters do not establish request identity. Verification and proof consumption belong to the [hosted service integration](/hosted-reference).
+
+## Primitive exports
+
+`@vegakey/react/primitives` re-exports Base UI components directly. They add interaction semantics, not account state or a visual theme. Vegakey owns the styled layer. Props and compound members retain the installed `@base-ui/react` contract; use its exported TypeScript types rather than treating these as account-specific options.
+
+| Export | Direct library module |
+| ------------- | ----------------------------- |
+| `Accordion` | `@base-ui/react/accordion` |
+| `Button` | `@base-ui/react/button` |
+| `Checkbox` | `@base-ui/react/checkbox` |
+| `Collapsible` | `@base-ui/react/collapsible` |
+| `Combobox` | `@base-ui/react/combobox` |
+| `ContextMenu` | `@base-ui/react/context-menu` |
+| `Dialog` | `@base-ui/react/dialog` |
+| `Drawer` | `@base-ui/react/drawer` |
+| `Field` | `@base-ui/react/field` |
+| `Fieldset` | `@base-ui/react/fieldset` |
+| `Form` | `@base-ui/react/form` |
+| `Input` | `@base-ui/react/input` |
+| `Popover` | `@base-ui/react/popover` |
+| `Progress` | `@base-ui/react/progress` |
+| `Radio` | `@base-ui/react/radio` |
+| `RadioGroup` | `@base-ui/react/radio-group` |
+| `ScrollArea` | `@base-ui/react/scroll-area` |
+| `Select` | `@base-ui/react/select` |
+| `Separator` | `@base-ui/react/separator` |
+| `Slider` | `@base-ui/react/slider` |
+| `Tabs` | `@base-ui/react/tabs` |
+| `Toggle` | `@base-ui/react/toggle` |
+| `ToggleGroup` | `@base-ui/react/toggle-group` |
+| `Toolbar` | `@base-ui/react/toolbar` |
+| `Tooltip` | `@base-ui/react/tooltip` |
+
+## Mark
+
+`VegakeyWorldMark` is the monochrome flower. It accepts `VegakeyWorldMarkProps`, which extends `Omit<SVGProps<SVGSVGElement>, "height" | "width">` with optional `size: number | string`, default 24. It forwards an `SVGSVGElement` ref and inherits `currentColor`. Supply an accessible name or mark it decorative in your host.

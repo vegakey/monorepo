@@ -1,0 +1,28 @@
+{
+	"name": "@vegakey/docs",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"audit": "just docs-audit",
+		"build": "just docs-compile",
+		"dev": "just docs-dev",
+		"preview": "just docs-preview",
+		"start": "just docs-start",
+		"typecheck": "just docs-typecheck",
+		"validate:examples": "just docs-validate-examples",
+		"validate:rendered": "just docs-validate-rendered"
+	},
+	"dependencies": {
+		"@holocron.so/vite": "0.39.2",
+		"@vegakey/design-system": "workspace:*",
+		"pg": "8.22.0",
+		"react": "19.3.0",
+		"react-dom": "19.3.0",
+		"vite": "8.4.1"
+	},
+	"devDependencies": {
+		"@types/pg": "8.20.3"
+	}
+}

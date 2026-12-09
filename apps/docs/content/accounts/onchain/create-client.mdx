@@ -1,0 +1,87 @@
+---
+title: Create a wallet client
+description: Configure deployment, root signing, funding and durable submission hooks.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="development-rpc-client" />
+<a id="createpasskeywalletclientoptions" />
+
+Use `@vegakey/sdk/passkey-wallet/client` for the RPC client APIs on this page. See the
+[On-chain SDK reference](/onchain-reference) for entrypoints and deployment context.
+
+## Imports
+
+Import these public exports from `@vegakey/sdk/passkey-wallet/client`:
+`createPasskeyWalletClient`, `PasskeyWalletTransactionError`,
+`PasskeyWalletClientOptions`, `PasskeyWalletClient` and
+`PasskeyWalletStateSnapshot`, plus the `PasskeyWalletTransactionIntent` type.
+`PasskeyWalletSponsor` defines a remote payer with `address: string` and
+`signTransaction(transaction: Uint8Array, signal?: AbortSignal): Promise<Uint8Array>`.
+It returns a signed transaction without submitting it. The optional
+`@vegakey/sdk/passkey-wallet/sponsorship` entrypoint supplies `createPasskeyWalletSponsorship`.
+See [Fee sponsorship](/fee-sponsorship) for setup.
+
+## createPasskeyWalletClient
+
+Returns `Promise<PasskeyWalletClient>`. Fields below are required unless marked
+optional. The factory derives the vault, hashes the RP ID and validates enrollment
+shape. `initialize()` creates the wallet state. `activate()` obtains and submits a fresh configured-root proof. Activation is
+required before execution and authority management. Operations use the
+configured RPC and validate program and wallet structure. They do not verify the
+RPC genesis hash, deployed binary or upgrade authority. Creating a client alone
+does not create an account or certify its deployment.
+
+| Option                       | Type and contract                                                                                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rpcUrl`                     | `string` RPC endpoint for the intended deployment                                                                                                                                                                                                 |
+| `programAddress`             | `string` base58 program ID                                                                                                                                                                                                                        |
+| `genesisHash`                | `string` exact expected RPC genesis hash, obtained from a trusted deployment configuration                                                                                                                                                        |
+| `payer`                      | web3.js v3 `Keypair` paying fees and account rent. Supply exactly one of `payer`, `sponsorship` or advanced `sponsor`.                                                                                                                            |
+| `sponsorship`                | `PasskeyWalletSponsorshipOptions` with required `url: string` and `authenticationKey: string`. Authenticated server-side sponsorship; omit `payer` and `sponsor`. Requires a v1-capable relayer.                                                  |
+| `sponsor`                    | Advanced `PasskeyWalletSponsor` sign-only transport, including trusted browser proxies.                                                                                                  |
+| `recovery`                   | Optional `{ store: PasskeyWalletRecoveryStore, lock: PasskeyWalletRecoveryLock }`. Software Winternitz signing requires durable recovery. Browser defaults use strict IndexedDB and Web Locks; other hosts must inject both. |
+| `transactionVersion`         | Optional `1`. Other values reject before approval or network calls.                                                                                                                                                                               |
+| `wallet`                     | web3.js v3 `Keypair` or `PublicKey` state account. `PublicKey` opens an existing wallet; allocation requires its retained `Keypair`.                                                                                                              |
+| `domain`                     | Nonzero 32-byte `Uint8Array` deployment commitment                                                                                                                                                                                                |
+| `rpId`                       | Nonempty `string`; client stores SHA-256 of its UTF-8 bytes as the RP ID hash                                                                                                                                                                     |
+| `origin`                     | Exact allowed `string` origin                                                                                                                                                                                                                     |
+| `algorithm`                  | Optional `PasskeyWalletAlgorithm`; defaults to `.MlDsa44`. Use `.Es256` or `.Falcon512` explicitly; Winternitz is delegate-only                                                                           |
+| `allowedOrigins`             | Optional immutable ordered list of 1–8 exact origins sharing the RP ID; all roots use exact-list encoding                                                                                                                                                  |
+| `publicKey`                  | Raw 1,312-byte ML-DSA-44, 897-byte Falcon-512 or compressed 33-byte ES256 `Uint8Array` public key                                                                                                                                                 |
+| `signAssertion`              | Development software ML-DSA/Falcon signer. Synthesizes WebAuthn fields and is mutually exclusive with `requestAssertion`                                                                                                                          |
+| `requestAssertion`           | Native callback receiving algorithm, challenge, RP ID and origin; returns original authenticator data, client JSON and signature                                                                                                                  |
+| `beforeTransactionSubmit`    | Optional `(intent: PasskeyWalletTransactionIntent) => Promise<void>`. Runs after simulation; persist the intent before resolving. Rejection prevents action broadcast.                                                                            |
+| `beforeTransactionBroadcast` | Optional `(intent: PasskeyWalletTransactionIntent) => Promise<void>`. Runs after durable journaling and chain preflight, immediately before broadcast, for a host-identity recheck. Rejection retains the journaled intent.                       |
+| `beforeTransactionSend`      | Optional `(intent: Omit<PasskeyWalletTransactionIntent, "kind">) => Promise<void>`. Runs immediately before every RPC send, including initialization. Action-specific hooks run first; rejection prevents broadcast. |
+
+The software-signing path owns and protects its ML-DSA/Falcon secret and wallet keypair,
+plus the local payer when used. Its synthetic UP/UV flags do not prove user
+presence or verification. The native `requestAssertion` path uses the registered
+credential and preserves its actual signed WebAuthn bytes. A remote sponsor retains
+its own private key.
+
+<a id="software-signer-example" />
+
+## Connect and inspect
+
+Supply compatible trusted deployment options and fund the selected payer for rent and fees.
+
+```ts
+import {
+	createPasskeyWalletClient,
+	type PasskeyWalletClientOptions,
+} from "@vegakey/sdk/passkey-wallet/client";
+
+async function connectLocalWallet(options: PasskeyWalletClientOptions) {
+	const client = await createPasskeyWalletClient(options);
+	await client.initialize();
+	await client.activate();
+	const balanceLamports = await client.getBalance();
+	const grants = await client.listGrants();
+	return { client, balanceLamports, grants };
+}
+```
+
+Synthetic software assertions do not establish user presence or verification.
+For a sponsored client, see [fee sponsorship](/fee-sponsorship).

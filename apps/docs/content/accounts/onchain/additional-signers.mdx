@@ -1,0 +1,233 @@
+---
+title: Signature signers
+description: Enroll, activate, inspect and retire scoped cryptographic signer records.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="additional-signer-wire-contract" />
+<a id="rotating-winternitz-execution" />
+<a id="read-and-retire-records" />
+
+Use RPC methods from `@vegakey/sdk/passkey-wallet/client` and portable helpers
+from `@vegakey/sdk/passkey-wallet`. `createGrant` is the combined enrollment and
+activation API. The separate methods below support interrupted or custom flows.
+An immutable policy pointer requires scoped execution even after policy closure;
+missing policy state never restores unrestricted authority.
+
+ML-DSA preparation uses the record keypair, grants no authority and consumes no
+wallet nonce. Root enrollment binds the key and policy; activation proves delegate
+possession. ES256, ML-DSA and Falcon use reusable keys. Winternitz rotates on activation
+and each execution; follow [one-time approval recovery](/onchain/approval-recovery).
+The [account-order reference](/program-clients#match-the-accounts-to-the-operation)
+owns wire privileges and ES256 verifier placement.
+
+## enrollScopedSigner
+
+```ts
+interface PasskeyWalletClient {
+	enrollScopedSigner(
+		input: PasskeyWalletScopedEnrollmentOptions,
+	): Promise<PasskeyWalletPermissionSnapshot & { readonly signature?: string }>;
+}
+
+export interface PasskeyWalletScopedEnrollmentOptions {
+	signer: Keypair;
+	algorithm: PasskeyWalletAlgorithm;
+	publicKey: Uint8Array;
+	policy: PasskeyWalletPermissionPolicyV3;
+	signal?: AbortSignal;
+}
+```
+
+Requires a fresh signer `Keypair`, algorithm, raw `publicKey` and policy. Returns a permission snapshot with optional signature. Enrollment uses `kind` 18; the selected key must separately prove possession with `activateSigner` before execution.
+
+## createPermissionGrant
+
+```ts
+interface PasskeyWalletClient {
+	createPermissionGrant(
+		input: PasskeyWalletScopedEnrollmentOptions & { credential: PasskeyWalletSignerConfiguration },
+	): Promise<
+		PasskeyWalletPermissionSnapshot & {
+			readonly enrollmentSignature?: string;
+			readonly activationSignature?: string;
+		}
+	>;
+}
+
+export type PasskeyWalletSignerConfiguration = {
+	/** Explicitly retry a retained software Winternitz authorization with the same operation
+	 * input. Keeps the original nonce/expiry and refuses a changed intent or unresolved send.
+	 */
+	authorizationRecoveryId?: string;
+
+	signerAddress: string;
+	algorithm: PasskeyWalletAlgorithm;
+	publicKey: Uint8Array;
+} & (
+	| {
+			requestAssertion: NonNullable<PasskeyWalletClientOptions["requestAssertion"]>;
+			signAssertion?: never;
+	  }
+	| {
+			signAssertion: NonNullable<PasskeyWalletClientOptions["signAssertion"]>;
+			requestAssertion?: never;
+	  }
+);
+```
+
+Requires scoped enrollment fields and an exact matching credential. The credential address, algorithm and public key must match enrollment. Returns a permission snapshot with optional `enrollmentSignature` and activationSignature. Interrupted activation can leave a pending record that the exact call can resume; reconcile uncertain submissions first.
+
+## activateSigner
+
+```ts
+interface PasskeyWalletClient {
+	activateSigner(
+		input: PasskeyWalletSignerConfiguration & { signal?: AbortSignal },
+	): Promise<string | undefined>;
+}
+```
+
+Supply the exact `signerAddress`, algorithm, `publicKey` and one assertion callback through PasskeyWalletSignerConfiguration. Returns the activation `signature`, or `undefined` if already active. A scoped signer follows its immutable `policy` pointer; activation does not replace its policy.
+
+## getSigner
+
+```ts
+interface PasskeyWalletClient {
+	getSigner(input: {
+		signerAddress: string;
+		signal?: AbortSignal;
+	}): Promise<PasskeyWalletSignerSnapshot | null>;
+}
+```
+
+Returns a `PasskeyWalletSignerSnapshot` or `null` for an absent record. `signerAddress` is a base58 record address. The read validates the parent activated wallet and record; errors reject.
+
+## listSigners
+
+```ts
+interface PasskeyWalletClient {
+	listSigners(signal?: AbortSignal): Promise<readonly PasskeyWalletSignerSnapshot[]>;
+}
+```
+
+Includes prepared records and revoked tombstones. Every returned record is checked against this wallet; complete RPC indexing is assumed. Returns readonly signer snapshots.
+
+## revokeSigner
+
+```ts
+interface PasskeyWalletClient {
+	revokeSigner(input: { signerAddress: string; signal?: AbortSignal }): Promise<string | undefined>;
+}
+```
+
+Requires signerAddress. Returns the confirmed `signature`, or `undefined` if already revoked. An absent record rejects. Revocation leaves a tombstone and also disables a scoped signer; record closure is separate.
+
+## decodePasskeyWalletSignerState
+
+```ts
+export function decodePasskeyWalletSignerState(
+	data: Uint8Array,
+	expected?: { walletAddress: Uint8Array; walletState: PasskeyWalletState },
+): PasskeyWalletSignerState;
+```
+
+Accepts raw account data and optional trusted `walletAddress`/`walletState` binding. Checks VGSIG001 layout, algorithm-specific size, reserved `bytes` and copied `policy` fields. Returns `status`, algorithm, public key identity, parent `policy` and immutable scoped `policy` pointer. The caller must validate the chain account owner and supply trusted parent state; decoding does not prove possession.
+
+## encodePasskeyWalletPrepareSignerAction
+
+```ts
+export function encodePasskeyWalletPrepareSignerAction(
+	input: PasskeyWalletSignerPreparation,
+): Uint8Array;
+
+export interface PasskeyWalletSignerPreparation {
+	readonly signerAddress: Uint8Array;
+	readonly algorithm: PasskeyWalletAlgorithm;
+	readonly publicKey: Uint8Array;
+}
+```
+
+Requires `signerAddress`, algorithm and publicKey. Only ML-DSA preparation is supported; the action includes the raw 1,312-byte public key. Preparation requires the record `Keypair` `signature`, grants no authority and consumes no wallet nonce. Root enrollment remains separate.
+
+## encodePasskeyWalletRevokeSignerAction
+
+```ts
+export function encodePasskeyWalletRevokeSignerAction(input: {
+	signerAddress: Uint8Array;
+}): Uint8Array;
+```
+
+Requires a nonzero raw 32-byte `signerAddress` and returns its validated bytes. The root must separately approve the revocation challenge and instruction. Revocation leaves a tombstone until eligible closure.
+
+## encodePasskeyWalletActivateSignerAction
+
+```ts
+export const encodePasskeyWalletActivateSignerAction: typeof encodePasskeyWalletRevokeSignerAction;
+
+export function encodePasskeyWalletRevokeSignerAction(input: {
+	signerAddress: Uint8Array;
+}): Uint8Array;
+```
+
+Alias of encodePasskeyWalletRevokeSignerAction: accepts a nonzero raw 32-byte `signerAddress` and returns validated address bytes. The pending signer separately approves the activation challenge; encoding alone does not activate the record.
+
+## encodePasskeyWalletCloseSignerAction
+
+```ts
+export const encodePasskeyWalletCloseSignerAction: typeof encodePasskeyWalletRevokeSignerAction;
+
+export function encodePasskeyWalletRevokeSignerAction(input: {
+	signerAddress: Uint8Array;
+}): Uint8Array;
+```
+
+Alias of encodePasskeyWalletRevokeSignerAction: accepts a nonzero raw 32-byte `signerAddress` and returns the validated address bytes. The selected `kind` and root challenge distinguish closure from revocation. A scoped signer requires its `policy` to be closed first.
+
+## Winternitz execution
+
+Import the scoped builders and `PasskeyWalletAlgorithm` from `@vegakey/sdk/passkey-wallet`.
+These wrappers keep the rotating record writable.
+
+{/* docs-example: examples/portable-builders.ts#winternitzExecute,winternitzBatch */}
+
+```ts
+export function winternitzExecute(
+	input: Omit<Parameters<typeof createPasskeyWalletInlineScopedExecuteInstruction>[0], "algorithm">,
+) {
+	return createPasskeyWalletInlineScopedExecuteInstruction({
+		...input,
+		algorithm: PasskeyWalletAlgorithm.Winternitz,
+	});
+}
+
+export function winternitzBatch(
+	input: Omit<Parameters<typeof createPasskeyWalletInlineScopedBatchExecuteInstruction>[0], "algorithm">,
+) {
+	return createPasskeyWalletInlineScopedBatchExecuteInstruction({
+		...input,
+		algorithm: PasskeyWalletAlgorithm.Winternitz,
+	});
+}
+```
+
+## Wire operations
+
+| Kind / inline tag | Operation | Authorizer |
+| --- | --- | --- |
+| `13` / `141` | Revoke signer | Root |
+| `14` / `142` | Activate pending signer | Selected delegate |
+| `15` / `143` | Prepare ML-DSA public key | Record keypair; no spending authority |
+| `16` / `144` | Scoped single CPI | Active scoped signer |
+| `17` / `145` | Scoped atomic batch | Active scoped signer |
+
+Enrollment, policy revocation/cleanup and record closure use the
+[grant lifecycle tags](/onchain/execution-and-grants#policy-wire-and-lifecycle).
+
+## Record layout
+
+Signature records use `VGSIG001`. ML-DSA/ES256 records are 20,928 bytes; Falcon
+records are 1,440 bytes; Winternitz records are 466 bytes with initial key at
+`384..425` and current key at `425..466`. Validate account owner and trusted parent
+binding before treating decoded bytes as chain state. Native records use their
+[separate decoder](/onchain/native-authorities).

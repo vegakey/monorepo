@@ -1,0 +1,50 @@
+import {
+	AgentBotIcon,
+	ChatGPTIcon,
+	ClaudeIcon,
+	CodexIcon,
+	CodeIcon,
+	CopilotIcon,
+	CursorIcon,
+	OpenCodeIcon,
+	PiIcon,
+	VercelIcon,
+} from "../icons";
+import type { VegakeySelectOption } from "./form/vegakey-select";
+
+// The original provider order follows Halfspan's agent setup and sharing menus.
+// Selection is a CLI setup hint. The public request remains authoritative.
+export const VEGAKEY_AGENT_OPTIONS = [
+	{ value: "claude", label: "Claude", icon: ClaudeIcon },
+	{ value: "codex", label: "Codex", icon: CodexIcon },
+	{ value: "chatgpt", label: "ChatGPT", icon: ChatGPTIcon },
+	{ value: "nanocodex", label: "Nanocodex", icon: CodeIcon },
+	{ value: "vercel-ai-sdk", label: "Vercel AI SDK", icon: VercelIcon },
+	{ value: "cursor", label: "Cursor", icon: CursorIcon },
+	{ value: "opencode", label: "OpenCode", icon: OpenCodeIcon },
+	{ value: "copilot", label: "GitHub Copilot", icon: CopilotIcon },
+	{ value: "pi", label: "Pi", icon: PiIcon },
+	{ value: "omp", label: "Oh My Pi", icon: PiIcon },
+	...[
+		["amp", "Amp"],
+		["cline", "Cline"],
+		["openclaw", "OpenClaw"],
+		["hermes", "Hermes"],
+		["grok", "Grok"],
+		["kimi", "Kimi"],
+		["antigravity", "Antigravity"],
+		["tact", "Tact"],
+		["opencode2", "OpenCode 2"],
+		["droid", "Droid"],
+		["prime-agent", "Prime Agent"],
+		["fx", "FX"],
+		["deepseek", "DeepSeek"],
+		["gemini-cli", "Gemini CLI"],
+		["aider", "Aider"],
+		["continue", "Continue"],
+		["kilo-code", "Kilo Code"],
+		["goose", "Goose"],
+		["qwen-code", "Qwen Code"],
+	].map(([value, label]) => ({ value: value!, label: label!, icon: CodeIcon })),
+	{ value: "other", label: "Other agent", icon: AgentBotIcon },
+] as const satisfies readonly VegakeySelectOption<string>[];

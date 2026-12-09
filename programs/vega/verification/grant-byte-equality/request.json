@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../../src/permissions",
+    "crate_root": "policy_core.rs",
+    "crate_name": "vega_grant_byte_equality",
+    "edition": "2021",
+    "target": "x86_64-unknown-linux-gnu",
+    "source_files": [
+      "policy_core.rs"
+    ]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": [
+      "equal_range"
+    ]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      {
+        "module": "Spec",
+        "path": "Spec.lean",
+        "role": "specification"
+      },
+      {
+        "module": "ByteLoad",
+        "path": "ByteLoad.lean",
+        "role": "proof"
+      },
+      {
+        "module": "CallerBytes",
+        "path": "CallerBytes.lean",
+        "role": "proof"
+      },
+      {
+        "module": "GrantMemory",
+        "path": "GrantMemory.lean",
+        "role": "proof"
+      },
+      {
+        "module": "EqualRange",
+        "path": "EqualRange.lean",
+        "role": "proof"
+      },
+      {
+        "module": "EqualRangeBytes",
+        "path": "EqualRangeBytes.lean",
+        "role": "proof"
+      },
+      {
+        "module": "EqualRangeEntry",
+        "path": "EqualRangeEntry.lean",
+        "role": "proof"
+      },
+      {
+        "module": "EqualRangeLoop",
+        "path": "EqualRangeLoop.lean",
+        "role": "proof"
+      },
+      {
+        "module": "EqualRangeInputs",
+        "path": "EqualRangeInputs.lean",
+        "role": "proof"
+      },
+      {
+        "module": "EqualRangeTotal",
+        "path": "EqualRangeTotal.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Proof",
+        "path": "Proof.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Sanity",
+        "path": "Sanity.lean",
+        "role": "proof"
+      }
+    ]
+  }
+}

@@ -1,0 +1,265 @@
+---
+title: Initialization and execution builders
+description: Construct inline root and scoped instructions, activation and cleanup.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="inline-v1-builders" />
+<a id="inline-builders" />
+<a id="execution-builders" />
+
+Import portable helpers from `@vegakey/sdk/passkey-wallet`. Addresses are raw
+32-byte values. Builders return instructions; the host owns account creation,
+transaction assembly, signing and submission. Proofs travel inline in instruction
+data; no payload-account upload or cleanup exists.
+
+Signed wire tags are `0x80 | kind`; challenges retain the low kind. Initialization
+carries the exact initialization bytes after its tag. Use v1 transactions with
+explicit resources and at most 4,096 serialized bytes including signatures.
+Match [operation-specific accounts](/program-clients#match-the-accounts-to-the-operation),
+including the ES256 verifier and final sysvar.
+
+## Initialization and activation
+
+Allocate a rent-exempt all-zero account owned by the configured program using its
+retained keypair. Initialization creates inactive state. The root key, domain,
+RP ID hash and ordered origin list are immutable. Activation requires fresh root
+possession; report readiness after finalized activation and exact binding validation.
+
+<a id="encodepasskeywalletmultiorigininitializationinput" />
+
+## encodePasskeyWalletMultiOriginInitialization
+
+Returns a `Uint8Array` containing the exact ML-DSA-44 initialization bytes:
+
+```text
+domain[32] || rpIdHash[32] || originBlobLength:u16 || originBlob || publicKey[1312]
+```
+
+| Input field | Type and rule |
+| --- | --- |
+| `domain` | Nonzero 32-byte deployment commitment |
+| `rpIdHash` | Nonzero 32-byte SHA-256 of the intended RP ID |
+| `origins` | 1–8 unique exact origin strings; their LF-separated encoding fits 192 bytes |
+| `publicKey` | Raw 1,312-byte ML-DSA-44 public key |
+
+Each origin follows the [shared origin profile](/onchain/types#shared-interfaces).
+The list is immutable and uses origin mode `1` even for one origin. Matching checks
+complete origin entries, including scheme, host and any explicit port.
+
+Pass these bytes to `createPasskeyWalletInlineMultiOriginInitializeInstruction`.
+ES256 uses `encodePasskeyWalletEs256Initialization` with a compressed 33-byte key;
+Falcon uses `encodePasskeyWalletFalcon512Initialization` with a raw 897-byte key.
+Winternitz supports delegate records only. Initialization creates inactive state;
+[activation](/onchain/inline-builders#activation-commitment) proves fresh root possession. These operations
+do not verify registration attestation or establish a person's identity.
+
+<a id="encodepasskeywalletactivationactioninput-createpasskeywalletinlineactivateinstructioninput-and-createpasskeywalletactivationpolicycommitmentinput" />
+
+## Activation commitment
+
+Activation is a separate signed operation after initialization. Its challenge
+uses kind `9`; `createPasskeyWalletInlineActivateInstruction` carries the complete
+root authorization directly after wire tag `137` (`0x80 | 9`) with the writable
+wallet as its account. For ES256, include the canonical secp256r1 verifier
+immediately before this instruction and the Instructions sysvar as the last
+wallet instruction account.
+
+The action is exactly 96 bytes: a nonzero raw 32-byte RPC genesis hash, a 32-byte
+policy commitment and a fresh nonzero 32-byte `ceremonyContext`. The host pins the
+genesis hash to its intended RPC deployment. The ceremony context prevents
+assertion reuse across activations. The challenge also binds the program,
+wallet, domain, current nonce, expiry and exact action.
+
+`createPasskeyWalletActivationPolicyCommitment` returns SHA-256 of:
+
+```text
+"vegakey-passkey-wallet-activation-v1" || domain[32] || rpIdHash[32]
+|| 0x01 || originBlobLength:u16 || originBlob || algorithmByte || rootIdentity
+```
+
+Origin mode is always `1`. `originBlob` is the exact LF-separated list of 1–8
+unique origins, bounded by 192 bytes, including policies with one origin. The
+root identity is the 64-byte SHAKE256 digest of the raw ML-DSA-44 public key, the
+compressed 33-byte ES256 key or SHA-256 of the raw Falcon-512 public key.
+Winternitz is supported for delegates and cannot initialize or activate a root.
+
+The program verifies the root assertion, requires the current nonce and a
+nonexpired authorization, consumes the nonce and sets `activated` once. The
+private key remains with the signer; the public root is stored on chain.
+Initialization with wire tag `135`, `136` or `139` creates inactive state. Report
+readiness only after finalized activated state and an exact binding check. Root
+operations other than activation reject an inactive wallet.
+
+If submission is interrupted or its outcome is unknown, reconcile the retained
+transaction before requesting a new proof. An inactive wallet can retry using its
+existing credential after the prior transaction has a terminal outcome.
+
+## createPasskeyWalletInlineMultiOriginInitializeInstruction
+
+```ts
+createPasskeyWalletInlineMultiOriginInitializeInstruction(input: { programAddress: Uint8Array; walletAddress: Uint8Array; initializationPayload: Uint8Array }): PasskeyWalletInstruction
+```
+
+Accepts raw 32-byte program and wallet addresses and the encoded initialization payload with a 1,312-byte ML-DSA public key. Returns tag `135` with the exact initialization payload and a writable wallet signer; origin policy uses exact list mode `1`, including a one-origin list. The wallet is initialized inactive. The complete v1 transaction must fit the 4,096-byte serialized limit.
+
+## createPasskeyWalletInlineEs256InitializeInstruction
+
+```ts
+createPasskeyWalletInlineEs256InitializeInstruction(input: { programAddress: Uint8Array; walletAddress: Uint8Array; initializationPayload: Uint8Array }): PasskeyWalletInstruction
+```
+
+Accepts raw 32-byte program and wallet addresses and the encoded initialization payload with a 33-byte compressed ES256 public key. Returns tag `136` with the exact initialization payload and a writable wallet signer; origin policy uses exact list mode `1`, including a one-origin list. The wallet is initialized inactive. The complete v1 transaction must fit the 4,096-byte serialized limit.
+
+## createPasskeyWalletInlineFalcon512InitializeInstruction
+
+```ts
+createPasskeyWalletInlineFalcon512InitializeInstruction(input: { programAddress: Uint8Array; walletAddress: Uint8Array; initializationPayload: Uint8Array }): PasskeyWalletInstruction
+```
+
+Returns tag `139`, carrying the exact initialization payload with its 897-byte public key and exact mode-1 origin list. The wallet is a writable signer and requires 1,440 bytes. Requires a Falcon deployment and a v1 transaction within the 4,096-byte serialized limit. This export aliases `createPasskeyWalletInlineFalconInitializeInstruction`.
+
+## encodePasskeyWalletFalcon512Initialization
+
+```ts
+encodePasskeyWalletFalcon512Initialization(input: { domain: Uint8Array; rpIdHash: Uint8Array; origins: readonly string[]; publicKey: Uint8Array }): Uint8Array
+```
+
+Encodes the exact origin-list policy and standard 897-byte Falcon-512 public key. Domain and RP ID hash are nonzero 32-byte values; origins follow the bounded exact-origin profile. This export aliases `encodePasskeyWalletFalconInitialization`. It defines a custom signer format, not browser enrollment or a COSE algorithm.
+
+## encodePasskeyWalletActivationAction
+
+```ts
+encodePasskeyWalletActivationAction(input: { genesisHash: Uint8Array; ceremonyContext: Uint8Array; domain: Uint8Array; rpIdHash: Uint8Array; origins: readonly string[]; originMode?: 1; algorithm?: PasskeyWalletAlgorithm; publicKey: Uint8Array }): Promise<Uint8Array>
+```
+
+Returns a 96-byte action: raw genesis hash, policy commitment and ceremony context, each 32 bytes. Genesis hash and ceremony context must be nonzero; use a fresh ceremony context for each activation. The algorithm defaults to ML-DSA. The validated public key determines the root identity committed with the exact policy. Winternitz cannot initialize a root. Use challenge kind `9` and the current wallet nonce.
+
+## createPasskeyWalletActivationPolicyCommitment
+
+```ts
+createPasskeyWalletActivationPolicyCommitment(input: { domain: Uint8Array; rpIdHash: Uint8Array; origins: readonly string[]; originMode?: 1; algorithm: PasskeyWalletAlgorithm; rootIdentity: Uint8Array }): Promise<Uint8Array>
+```
+
+Returns the 32-byte SHA-256 activation commitment. Domain and RP ID hash are nonzero 32-byte values. Supply 1–8 unique exact origins, encoded together within 192 bytes; `originMode` defaults to `1` and accepts only `1`, including a one-origin policy. The root identity is the 64-byte ML-DSA digest, compressed 33-byte ES256 key or 32-byte Falcon raw-key digest. Winternitz roots reject. The shared contract specifies the complete domain-separated hash preimage.
+
+## createPasskeyWalletInlineActivateInstruction
+
+```ts
+createPasskeyWalletInlineActivateInstruction(input: { programAddress: Uint8Array; walletAddress: Uint8Array; authorizationPayload: Uint8Array }): PasskeyWalletInstruction
+```
+
+Accepts raw 32-byte program and wallet addresses and the complete encoded root authorization for the activation action. Returns tag `137`, a writable wallet and the authorization bytes directly in instruction data. The signed challenge retains the low operation tag. ES256 requires its canonical verifier immediately before this instruction and the Instructions sysvar last. The host must enforce the 4,096-byte serialized transaction limit.
+
+## createPasskeyWalletInlineExecuteInstruction
+
+```ts
+createPasskeyWalletInlineExecuteInstruction(input: { programAddress: Uint8Array; walletAddress: Uint8Array; vaultAddress: Uint8Array; action: PasskeyWalletCpiAction; authorizationPayload: Uint8Array }): PasskeyWalletInstruction
+```
+
+Accepts raw 32-byte program, wallet and vault addresses, the exact CPI action, and its complete encoded root authorization. Returns tag `130`, with the authorization directly in instruction data and accounts ordered as wallet, vault, target program and action accounts. Rejects an authorization whose encoded action differs from `action`. Only the vault may request CPI signer authority; the builder does not mark it as an outer signer. Self-targeting CPI and passing wallet state reject. Preserve the ES256 verifier/sysvar order and the 4,096-byte transaction limit.
+
+## createPasskeyWalletInlineScopedExecuteInstruction
+
+```ts
+export function createPasskeyWalletInlineScopedExecuteInstruction(input: {
+    programAddress: Uint8Array;
+    walletAddress: Uint8Array;
+    signerAddress: Uint8Array;
+    policyAddress: Uint8Array;
+    controlAddress: Uint8Array;
+    algorithm: PasskeyWalletAlgorithm;
+    vaultAddress: Uint8Array;
+    action: PasskeyWalletCpiAction;
+    authorizationPayload: Uint8Array;
+}): PasskeyWalletInstruction;
+```
+
+Supply the exact action and encoded authorization. Use
+`algorithm: PasskeyWalletAlgorithm.Winternitz` so its rotating signer record is
+writable. Other signature algorithms use a readonly record. The builder inserts the bound policy and control accounts in the
+[operation-specific order](/program-clients#match-the-accounts-to-the-operation).
+ES256 requires its canonical verifier immediately before the wallet instruction
+and the Instructions sysvar last. The host signs and submits the resulting
+instruction within the transaction and compute limits.
+
+## createPasskeyWalletInlineScopedBatchExecuteInstruction
+
+```ts
+export function createPasskeyWalletInlineScopedBatchExecuteInstruction(input: {
+    programAddress: Uint8Array;
+    walletAddress: Uint8Array;
+    signerAddress: Uint8Array;
+    policyAddress: Uint8Array;
+    controlAddress: Uint8Array;
+    algorithm: PasskeyWalletAlgorithm;
+    vaultAddress: Uint8Array;
+    action: PasskeyWalletBatchAction;
+    authorizationPayload: Uint8Array;
+}): Promise<PasskeyWalletInstruction>;
+```
+
+Supply the exact action and encoded authorization. Use
+`algorithm: PasskeyWalletAlgorithm.Winternitz` so its rotating signer record is
+writable. Other signature algorithms use a readonly record. The builder inserts the bound policy and control accounts in the
+[operation-specific order](/program-clients#match-the-accounts-to-the-operation).
+ES256 requires its canonical verifier immediately before the wallet instruction
+and the Instructions sysvar last. The host signs and submits the resulting
+instruction within the transaction and compute limits.
+
+## encodePasskeyWalletScopedExecuteAction
+
+```ts
+export function encodePasskeyWalletScopedExecuteAction(input: {
+	signerAddress: Uint8Array;
+	action: PasskeyWalletCpiAction;
+}): Uint8Array;
+```
+
+Requires a nonzero raw `signerAddress` and exact PasskeyWalletCpiAction. Returns signer address `bytes` followed by the portable CPI action encoding. The selected active signer must separately approve `kind` 16 execution. Scoped execution additionally enforces its immutable policy.
+
+## encodePasskeyWalletScopedBatchExecuteAction
+
+```ts
+export function encodePasskeyWalletScopedBatchExecuteAction(input: {
+	signerAddress: Uint8Array;
+	action: PasskeyWalletBatchAction;
+}): Promise<Uint8Array>;
+```
+
+Requires a nonzero raw `signerAddress` and PasskeyWalletBatchAction. Returns a Promise of signer address `bytes` followed by encoded batch action. The batch has one to 255 calls and remains bounded by action size, transaction size and compute. The selected active signer must separately approve `kind` 17.
+
+## createPasskeyWalletCloseExpiredPolicyInstruction
+
+```ts
+export function createPasskeyWalletCloseExpiredPolicyInstruction(input: {
+	programAddress: Uint8Array;
+	walletAddress: Uint8Array;
+	signerAddress: Uint8Array;
+	policyAddress: Uint8Array;
+	vaultAddress: Uint8Array;
+}): PasskeyWalletInstruction;
+```
+
+Requires raw 32-byte program, wallet, signer, `policy` and vault addresses. Anyone can submit at or after `policy` chain expiry. All `policy` lamports return to the canonical vault; the wallet `nonce` and `policy` sequence remain unchanged. The signer record remains for root closure. No user proof or inline form exists; the submitter supplies fees.
+
+## createPasskeyWalletInlineCloseSignerInstruction
+
+```ts
+export function createPasskeyWalletInlineCloseSignerInstruction(
+	input: CloseSignerInput & { authorizationPayload: Uint8Array },
+): PasskeyWalletInstruction;
+
+interface SignerInstructionInput {
+	programAddress: Uint8Array;
+	walletAddress: Uint8Array;
+	signerAddress: Uint8Array;
+}
+
+type CloseSignerInput = SignerInstructionInput & {
+	policyAddress?: Uint8Array;
+	vaultAddress: Uint8Array;
+};
+```
+
+Carries the root authorization inline. Supply the closed scoped `policy` PDA; omit `policyAddress` only for a prepared record without an enrolled policy. A scoped record requires its canonical policy account to be closed, regardless of record status. An active record without a policy rejects closure. Refunds go to the canonical vault, and closure consumes the shared wallet nonce. Returns an instruction without signing or submitting.

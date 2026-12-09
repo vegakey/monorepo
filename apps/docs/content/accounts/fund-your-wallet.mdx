@@ -1,0 +1,185 @@
+---
+title: Receive and fund your wallet
+description: Find the wallet vault, receive SOL and explicitly prepare a plain SPL token account.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Send SOL to the wallet's **vault address**. For an SPL token, first create a token
+account whose token authority is that vault, then fund the token account. The
+wallet state account and fee payer have separate roles:
+
+| Address              | What it holds or pays                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `vaultAddress`       | System-owned wallet PDA that receives native SOL and controls token accounts.          |
+| `walletStateAddress` | Program-owned root and replay state. Use the vault for deposits.                       |
+| Payer or sponsor     | SOL for transaction fees and account rent. Funding the vault does not fund this payer. |
+
+Start with [Your first transaction](/first-transaction) for the supported local
+setup, or use an already configured [browser wallet](/typescript-sdk). Keep the
+RPC, genesis hash and wallet program pinned to the same deployment throughout
+funding and spending. For a React app, see [React and Next.js](/react-and-nextjs).
+
+## Find the receiving address
+
+In the account portal, open **Deposit → Receive funds**, check the network and
+copy the full address. In your own account surface, this flow uses an authenticated,
+address-bearing provider session. Cookie-only sign-in has no wallet address.
+See [Deposit and Receive funds](/pages#deposit-and-receive-funds).
+
+In a native wallet integration, read the validated binding after approval or
+[restoration](/session-lifecycle#restore-on-startup):
+
+```ts
+import type { createVegakeyWalletSessionClient } from "@vegakey/sdk/wallet-session";
+type PaymentWallet = ReturnType<typeof createVegakeyWalletSessionClient>;
+```
+
+{/* docs-example: examples/payments.ts#walletReceiveAddress */}
+
+```ts
+export function walletReceiveAddress(wallet: PaymentWallet): string {
+	const state = wallet.getState();
+	if (!state.binding || !state.vaultAddress)
+		throw new Error("Restore or approve a wallet binding before showing a receive address.");
+	return state.vaultAddress;
+}
+```
+
+The public state field is `state.vaultAddress`; the approved result carries the
+same address at `result.binding.wallet.address`. `result.binding.wallet.walletAddress`
+is the wallet state address. A grant can be pending, expired or revoked while
+the vault still holds funds. Receiving assets does not require an active delegate;
+sending them does.
+
+## Receive SOL
+
+In the sending wallet, select the same network and paste the vault address, or
+scan the Receive funds QR. The QR is an open-amount `solana:<address>` request;
+it does not encode a cluster. This built-in receive flow supports native SOL.
+Use the explicit token-account flow below for SPL tokens.
+
+For the local ledger from the first-transaction guide, copy the vault into
+`VAULT_ADDRESS` and run:
+
+```sh
+RPC_URL=http://127.0.0.1:8899
+VAULT_ADDRESS=YOUR_VAULT_ADDRESS
+solana genesis-hash --url "$RPC_URL"
+solana airdrop 1 "$VAULT_ADDRESS" --url "$RPC_URL"
+```
+
+Check that the reported genesis hash matches your client configuration. Save the
+airdrop's signature, substitute it below, then read the finalized balance:
+
+```sh
+solana confirm AIRDROP_SIGNATURE --commitment finalized --url "$RPC_URL"
+solana balance "$VAULT_ADDRESS" --commitment finalized --url "$RPC_URL"
+```
+
+An airdrop is a test-ledger action. On another supported deployment, send SOL from
+an independently funded wallet on that deployment and confirm its signature.
+If a request times out, check the original signature and balance before sending
+again. Closing Receive funds or selecting Done does not confirm a deposit.
+
+The spending balance and fee balance are separate. An outgoing SOL transfer
+debits the vault; the configured [payer or sponsor](/fee-sponsorship) pays fees
+and applicable rent. A vault with SOL can still fail to send when its payer is
+unfunded or the sponsor rejects the action.
+
+## Prepare and fund a plain SPL token account
+
+This recipe uses the original SPL Token program,
+`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`. Identify the token by its exact mint
+and program, then read its decimals from the initialized mint account. A ticker,
+display name or decimal count copied from an unrelated token is insufficient.
+Native SOL and wrapped SOL are separate assets; this recipe uses a regular
+non-native mint.
+
+Use the Solana and `spl-token` CLIs against the same local ledger. From the repository
+root, create a local operator keypair in the ignored ledger directory. If the file
+already exists, reuse it and skip `solana-keygen new`. This keypair pays fees and token
+account rent; it is separate from the wallet vault and the browser's delegate.
+For an existing mint, skip token creation and set `MINT` to the verified mint:
+
+```sh
+PAYER_KEYPAIR=programs/vega/.surfpool/token-operator.json
+solana-keygen new --no-bip39-passphrase --outfile "$PAYER_KEYPAIR"
+TOKEN_PROGRAM=TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
+OPERATOR_ADDRESS=$(solana-keygen pubkey "$PAYER_KEYPAIR")
+solana airdrop 1 "$OPERATOR_ADDRESS" --url "$RPC_URL"
+spl-token create-token --decimals 6 --mint-authority "$OPERATOR_ADDRESS" \
+  --fee-payer "$PAYER_KEYPAIR" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+Save each transaction signature and wait for finalization with `solana confirm`
+as above before proceeding. Copy the new mint address into `MINT`, then inspect it:
+
+```sh
+MINT=YOUR_VERIFIED_MINT_ADDRESS
+solana account "$MINT" --commitment finalized --url "$RPC_URL"
+spl-token display "$MINT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+The mint's Solana account owner must be the selected token program. For this
+new local mint, the initialized mint must report six decimals. Record the
+verified decimals with the mint and program; the payment helper will need all
+three.
+
+Create the vault's associated token account explicitly:
+
+```sh
+spl-token create-account "$MINT" --owner "$VAULT_ADDRESS" \
+  --fee-payer "$PAYER_KEYPAIR" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+An associated token account (ATA) is derived from the **owner, token program and
+mint**. The vault is an off-curve PDA; an ATA helper that checks curve membership
+must permit that owner (set its `allowOwnerOffCurve` argument to `true`). The ATA's
+Solana account owner is the token program, while the token data's owner/authority
+is the vault. The vault does not sign the separate ATA creation transaction; the
+operator pays its rent. Save the printed token-account address:
+
+```sh
+VAULT_TOKEN_ACCOUNT=YOUR_CREATED_VAULT_TOKEN_ACCOUNT
+spl-token display "$VAULT_TOKEN_ACCOUNT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+After the creation signature finalizes, verify that the account is initialized,
+uses `MINT` and has `VAULT_ADDRESS` as its token authority. For the local mint you
+just created, mint ten test tokens directly into that existing account:
+
+```sh
+spl-token mint "$MINT" 10 "$VAULT_TOKEN_ACCOUNT" --mint-authority "$PAYER_KEYPAIR" \
+  --fee-payer "$PAYER_KEYPAIR" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+For a token you already hold instead, have its authorized sender transfer to this
+existing token account. With an operator-owned source account, the explicit CLI
+form is:
+
+```sh
+spl-token transfer "$MINT" 10 "$VAULT_TOKEN_ACCOUNT" --from YOUR_SENDER_TOKEN_ACCOUNT \
+  --owner "$PAYER_KEYPAIR" --fee-payer "$PAYER_KEYPAIR" \
+  --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+Confirm the mint or transfer signature at finalized commitment, then read the
+token account again. Ten tokens at six decimals means `10_000_000` raw units.
+The browser delegate did not authorize this incoming deposit. To spend it,
+prepare the recipient's token account and approve an exact-mint policy in
+[Send payments](/send-payments).
+
+## Token-2022 boundaries
+
+Token-2022 has a different program address,
+`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`, and therefore different ATA
+derivation. Do not reuse an original SPL Token ATA for it. Incoming tokens can
+exist in an account even when the wallet's approved transfer path cannot spend
+them. Check the mint and token-account extensions before depositing.
+
+Scoped transfers support only explicitly selected basic or metadata profiles;
+transfer fees, transfer hooks, confidential transfers and other unsupported
+extensions reject. The plain SPL policy in the payment guide excludes Token-2022.
+See [transfer permissions](/program-permissions#scoped-signature-permissions)
+before selecting a different profile. Neither funding nor `transferToken`
+creates missing token accounts automatically.

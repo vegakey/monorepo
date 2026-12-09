@@ -1,0 +1,74 @@
+---
+title: Grant lifecycle
+description: Approve, activate, replace and revoke a wallet grant.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+A wallet grant binds an authority to an immutable policy. The owner approves
+enrollment; the delegate authorizes later actions within that policy.
+For Swift, use [iOS grant lifecycle](/ios/grant-lifecycle).
+
+<a id="connect-a-browser-delegate" />
+## Approve and activate
+
+1. Build the [permissions](/permissions) your app needs.
+2. [Connect](/typescript-sdk) and call `authorize({ policy })` from a user gesture.
+3. Persist an activation ID, call `wallet.operations.activate({ operationId })`
+   and wait for its finalized outcome before spending.
+4. Give each later action its own durable business ID. Recover an interrupted
+   action with the same ID through [Manage sessions](/session-lifecycle#recover-a-durable-operation).
+
+The browser retains a non-extractable ES256 delegate, separate from the owner's
+passkey. Approval does not create application identity. See the
+[wallet session reference](/wallet-session-reference#public-state-and-bindings)
+for the exact public binding.
+
+<a id="connect-a-native-agent" />
+## Other authorities
+
+Use [Connect an agent](/agent-wallet) for CLI login and activation.
+For a Solana wallet or program PDA authority, the
+[atomic grant example](/create-and-consume-grant) enrolls and consumes a one-use
+grant in one transaction. Native runtime authorities do not use cryptographic
+possession activation. See [authority choices](/program-permissions#choose-the-grant-authority).
+
+<a id="preserve-the-exact-binding" />
+<a id="understand-the-limits" />
+## Replace a grant
+
+Validity, budgets and execution mode cannot be edited or renewed. Approve a new
+grant for changed access. Revoke the old policy and confirm finalized revocation
+before treating the replacement as the sole active grant. Multiple records for
+one key retain independent authority.
+
+<a id="reconcile-before-retrying" />
+An interrupted enrollment or revocation must resume through the portal's retained
+recovery flow. Do not approve a replacement to bypass pending work.
+
+## Revoke the authority you issued
+
+Open the portal's Grants page, select the exact grant and approve revocation with
+the wallet's main passkey. The delegate private key is not required. Keep its
+current state visible until the exact transaction finalizes and the signer and
+policy are observed revoked in finalized state.
+
+Sign-out, local key deletion and browser disconnect do not revoke native grants.
+Revocation and expiry stop future execution; completed transfers and external
+allowances remain. Cancel external rights separately in the program that created
+them. Other grants and the root retain their own authority.
+
+## Reclaim rent
+
+After expiry, anyone can submit [expired-policy cleanup](/grant-closures). It
+returns the policy account's full SOL balance, including sponsored rent, to the
+wallet vault without a passkey. Policy-only cleanup leaves the signer record
+and does not consume the wallet nonce. Exhaustion alone does not permit cleanup.
+The root can close an inactive policy and then `closeSigner` to reclaim the
+remaining rent and free that record address. A replacement still requires fresh
+enrollment. Hosted accounts do not promise automatic cleanup.
+
+## Use generic provider grants
+
+Provider grants are session-bound and create no native wallet policy. Use
+[Account provider methods](/sdk-reference#client-methods) for creation, listing
+and revocation; use [Hosted SDK](/hosted-reference) for hosted key-bound grants.

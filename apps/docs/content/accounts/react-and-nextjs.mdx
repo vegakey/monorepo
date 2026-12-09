@@ -1,0 +1,255 @@
+---
+title: Build with React and Next.js
+description: Run the wallet-session starters and carry their client lifecycle, server configuration and operation recovery into your app.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Start with the maintained [React starter](https://github.com/vegakey/monorepo/tree/HEAD/examples/react-wallet-session)
+or [Next.js starter](https://github.com/vegakey/monorepo/tree/HEAD/examples/next-wallet-session).
+Both render the same wallet controls and use the same browser client and server
+proxy. The [vanilla starter](https://github.com/vegakey/monorepo/tree/HEAD/examples/vanilla-wallet-session)
+shows the equivalent integration without React.
+
+Account sign-in identifies a person. **Review wallet access** requests a separate
+delegate grant; **Activate approved access** proves possession before that
+delegate can spend. A cookie session alone cannot authorize a transfer.
+
+## Prepare the local stack
+
+Complete [your first transaction](/first-transaction) first and leave `just dev`
+running in its terminal. That guide prepares the account service, verified local
+wallet program, Surfpool ledger and local sponsorship gateway. This guide reuses
+that deployment. Changing a network label does not deploy a compatible program.
+
+Use Bun `1.3.14`, Just and Node.js 24, as specified in the repository
+[setup instructions](https://github.com/vegakey/monorepo/blob/HEAD/README.md#local-setup).
+The local stack also needs Rust/Cargo, Solana CLI with `cargo-build-sbf` and
+`solana-keygen`, Surfpool `1.7.0`, Docker with Compose and OpenSSL. The sponsorship
+launcher uses pinned Kora `3.0.0`; a native `kora` on your path must match that
+version, otherwise the launcher uses its pinned Docker image.
+
+Registry publication is pending for the current `0.0.0` packages. Use the
+checkout and linked workspace packages for these starters. From the repository
+root, build all three packages required by the workspace linking helper:
+
+```sh
+just install
+just sdk-build
+just react-build
+just design-system-build
+```
+
+The starters are outside the root workspace list. Each needs its own dependency
+installation and environment file; root `just install` and the root `.env` do
+not configure them. Keep `examples/shared` alongside the starter: both apps
+import its implementation directly.
+
+## Install a starter
+
+For React, run from the repository root:
+
+```sh
+cd examples/react-wallet-session
+bun install
+cp -n .env.example .env
+just example-react-wallet-session-setup-workspace
+```
+
+For Next.js, use a separate terminal from the repository root:
+
+```sh
+cd examples/next-wallet-session
+bun install
+cp -n .env.example .env
+just example-next-wallet-session-setup-workspace
+```
+
+Choose one app to run on port `3000`. The setup recipes run
+[the linking helper](https://github.com/vegakey/monorepo/blob/HEAD/examples/shared/link-workspace.ts),
+which links built SDK, React and design-system artifacts into the shared source's
+module resolution path. It refuses to replace a dependency owned by another
+installation. Rebuild the relevant package after changing SDK or React source.
+
+The React starter's [Vite configuration](https://github.com/vegakey/monorepo/blob/HEAD/examples/react-wallet-session/vite.config.ts)
+sets `resolve.dedupe` to `["react", "react-dom"]` so the app and linked workspace
+packages share one React runtime. Preserve that setting when adapting the
+starter; duplicate React instances can break hook calls.
+
+## Configure the starter
+
+Edit the selected starter's `.env` using its checked-in
+[React template](https://github.com/vegakey/monorepo/blob/HEAD/examples/react-wallet-session/.env.example)
+or [Next.js template](https://github.com/vegakey/monorepo/blob/HEAD/examples/next-wallet-session/.env.example).
+Use the same values established in
+[configure the starter](/first-transaction#configure-the-starter).
+
+| Variable                  | Value and trusted source                                                                                                                     |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ORIGIN`              | `http://127.0.0.1:3000` for these commands. The server compares this exact value with the sponsorship request's `Origin` header.             |
+| `ACCOUNT_ORIGIN`          | The actual Account URL printed by Portless in the local stack. Use its canonical origin without a path or trailing slash.                    |
+| `WALLET_ASSERTION_ORIGIN` | The immutable assertion origin approved for this wallet. In the local setup, use the same Account origin, rather than the starter's origin.  |
+| `WALLET_RPC_URL`          | `http://127.0.0.1:8899` for the default local stack, matching the account service's verified ledger.                                         |
+| `WALLET_GENESIS_HASH`     | `genesisHash` from the running local gateway's `/config` response.                                                                           |
+| `WALLET_PROGRAM_ADDRESS`  | `programAddress` from that same verified `/config` response.                                                                                 |
+| `SPONSOR_URL`             | `http://127.0.0.1:8082/sponsorship` for the default local gateway.                                                                           |
+| `SPONSOR_KEY`             | `local-gateway-no-auth` for this loopback gateway only. The starter requires a nonempty value; this placeholder is not a service credential. |
+| `SPONSOR_SIGNER_ADDRESS`  | `result.signer_address` from the gateway's `getPayerSigner` response.                                                                        |
+
+Read the public local values with:
+
+```sh
+curl --fail --silent --show-error http://127.0.0.1:8082/config
+curl --fail --silent --show-error http://127.0.0.1:8082/sponsorship \
+  -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"getPayerSigner","params":[]}'
+```
+
+The [development launcher](https://github.com/vegakey/monorepo/blob/HEAD/scripts/dev.ts)
+verifies the local program artifact and retained genesis, then checks the
+gateway's binding before starting the sites. Use that running gateway as the
+source of the pins; a sample address from another checkout or a value supplied
+by a browser request is not a trusted deployment configuration. Recheck the
+values after replacing the ledger or deployment.
+
+The [loopback gateway](https://github.com/vegakey/monorepo/blob/HEAD/infra/development/surfpool/gateway.ts)
+injects its actual Kora authentication key on the server. It does not authenticate
+incoming requests with the placeholder above. An independently operated sponsor
+requires its own authenticated endpoint, real server-only key, funded signer and
+admission policy. Root environment variables do not provide those credentials
+to a starter.
+
+## Run and check the app
+
+After filling in the React starter's `.env`, run these commands from the
+repository root:
+
+```sh
+just example-react-wallet-session-typecheck
+just example-react-wallet-session-build
+just example-react-wallet-session-dev
+```
+
+For the configured Next.js starter, use:
+
+```sh
+just example-next-wallet-session-typecheck
+just example-next-wallet-session-build
+just example-next-wallet-session-dev
+```
+
+Open `http://127.0.0.1:3000`, preserving that hostname for storage and origin
+checks. The app first displays **Connecting**, then the session status. Review
+wallet access in the Account popup and activate the approved access. Fund the
+displayed **Receive SOL** address using [fund your wallet](/fund-your-wallet),
+then follow [send payments](/send-payments) for transfer details. Sponsorship
+pays eligible fees and rent; it does not supply the SOL you send.
+
+These exact recipes live in the
+[justfile](https://github.com/vegakey/monorepo/blob/HEAD/justfile).
+Use `just --show example-react-wallet-session-dev` or
+`just --show example-next-wallet-session-dev` to inspect them. Restart the
+starter server after changing its environment. A `502` from `/api/config`
+usually means a required public setting is missing; an initial sponsorship
+failure also prevents client construction. Check the configured gateway and
+signer before retrying.
+
+## Keep configuration on the correct side
+
+The shared [server implementation](https://github.com/vegakey/monorepo/blob/HEAD/examples/shared/server.ts)
+exposes two routes:
+
+| Route               | Behavior                                                                                                                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/config`   | Calls `publicConfig()` and returns only `accountOrigin`, `origin`, `rpcUrl`, `genesisHash` and `programAddress`. These are public deployment pins.                                                                                       |
+| `POST /api/sponsor` | Checks the requesting origin, bounds the request, permits `getPayerSigner` and `signTransaction`, validates signing requests against the configured program, signer and ledger rent, and forwards to the sponsor with a server-held key. |
+
+`SPONSOR_KEY` stays on the server. Keep sponsor credentials, payer keys and
+seeds out of `VITE_*`, `NEXT_PUBLIC_*`, React props and `/api/config`.
+`SPONSOR_SIGNER_ADDRESS` is a public address used by the server's validation;
+it is not a private key. The browser obtains a public sponsor interface through
+`/api/sponsor`, so it needs no upstream authentication key.
+
+React's [Vite plugin](https://github.com/vegakey/monorepo/blob/HEAD/examples/shared/vite.ts)
+mounts the routes in the development server. `vite build` produces browser
+assets; it does not deploy that API plugin. To host the React build, provide
+the same server routes separately. Next.js mounts the handler in its Node.js
+[catch-all route](https://github.com/vegakey/monorepo/blob/HEAD/examples/next-wallet-session/app/api/%5B...path%5D/route.ts)
+and loads server environment variables through Next.js.
+
+The starter proxy's origin check, transaction policy and process-local budget
+of 32 requests per minute are development controls. A public service needs
+application authentication and authorization for fee eligibility, persistent
+quotas across instances and an appropriate sponsor policy. Those controls are
+separate from native wallet authority. For identity verification on your
+backend, continue with [backend authentication](/backend-authentication).
+
+## Own the browser client lifecycle
+
+Read [WalletApp.tsx](https://github.com/vegakey/monorepo/blob/HEAD/examples/shared/WalletApp.tsx)
+and [wallet.ts](https://github.com/vegakey/monorepo/blob/HEAD/examples/shared/wallet.ts)
+when adapting the integration. `WalletApp` is a `"use client"` component shared
+by both starters. Its effect calls `connectWallet()` after commit, fetches public
+configuration, creates the sponsor proxy, then creates the wallet client. The
+first render contains no browser client, which keeps the Next.js server render
+away from `location`, IndexedDB and `localStorage`.
+
+The effect owns an `AbortController` and the resulting client. Cleanup aborts
+initialization and closes the owned client. A client that resolves after cleanup
+is closed before it can enter state. This also handles React StrictMode's
+setup/cleanup replay. Constructing a client during render or in a module-level
+singleton would bypass that ownership. The React entry point additionally
+unmounts its root on `pagehide`.
+
+`VegakeyWalletSessionProvider` observes the supplied client; unmounting the
+provider does not close or disconnect it. Its `restoreOnMount` defaults to
+`false`, as used here. Enabling it performs only a read-only restore. The hooks'
+server snapshot is `{ status: "disconnected", closed: false }`. For the complete
+hook contracts, see [React reference](/react-reference#native-wallet-bindings).
+
+Keep configuration and client options stable for the lifetime of the owner.
+The starter uses scope `starter-wallet-v1`. Storage combines that scope with the
+assertion origin, Account origin, genesis hash and program address. Reuse these
+values to recover the same delegate; choose a separate stable scope for another
+account or grant. A random scope on every mount loses access to the prior slot.
+When configuration changes intentionally, close the old client and construct
+the replacement after commit. Memoize options if your own effect depends on an
+options object.
+
+The **Review wallet access** handler invokes `useAuthorize().authorize()`
+synchronously inside the click handler, before awaiting anything, so the SDK
+can reserve its popup within the user gesture. Preserve that ordering. Do not
+move authorization into a mount effect, timer or a continuation after a fetch.
+The starter lets the person choose the policy in the popup; an app can instead
+request a finite policy using the [wallet session API](/wallet-session-reference#request-a-policy).
+
+## Retain operations across reloads
+
+The starter uses `useActivate()` with stable ID `activate-starter-v1`, and
+`useTransfer()` with an ID saved to `localStorage` under
+`wallet-pending-operation` **before** submission. `useWalletOperation(id)` reads
+the retained handle and observes matching operation notifications. Mounting
+that hook does not submit, retry or reconcile a transaction.
+
+`WalletControls` separately calls the shared `recover()` helper on mount. That
+helper restores authority with `restore({ readOnly: true })`, loads the saved
+ID with `operations.get(id)` and calls the handle's `reconcile()` to read exact
+chain history. The **Reload authority and recover operation** button runs the
+same helper. This is application-owned recovery, beyond the provider's default
+behavior; it does not authorize new access or resubmit a payment.
+
+A terminal outcome clears the saved transfer ID. A pending outcome or a failed
+call keeps it for recovery and blocks another transfer. If the ID has no
+retained handle, the helper reports that condition for review; it does not
+silently discard the ID. A timeout or rejected promise alone does not prove
+that a payment failed. Recover the existing operation before creating another.
+
+For an application payment, persist an ID tied to the order or payment intent,
+and reuse it when checking that same operation. The starter's single browser
+storage key demonstrates reload recovery; it is not an application-wide payment
+ledger. See [durable operation handles](/wallet-session-reference#durable-operation-handles)
+and [send payments](/send-payments) for outcome handling.
+
+**Disconnect locally** clears the current client view while retaining keys,
+approved bindings and unresolved journals. Cleanup with `close()` ends that
+client instance. Neither action revokes the on-chain grant or undoes a submitted
+transaction; manage grant revocation explicitly when your product requires it.

@@ -1,0 +1,47 @@
+---
+title: status
+sidebarToc: false
+description: Read finalized grant state and the local pending transaction summary.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Read a validated finalized snapshot of the imported wallet, signer, policy, control and chain time. Status never broadcasts, reconciles or clears a journal.
+
+## Usage
+
+Set `RPC_URL` to the grant deployment's trusted RPC and replace the payer path with your private fee-payer file. See [shell setup](/cli-overview#shared-flags).
+
+```sh
+vega status --agent claude --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+```
+
+## Options
+
+Requires a key selector (`--agent <id>` or `--key <path>`), `--rpc <url>` and a private mode-600 `--payer <path>`. Optional `--origin` defaults to the first immutable wallet origin. See [shared flags and parser rules](/cli-overview#shared-flags).
+
+Status has no additional flags. The payer is still required and validated even though the command does not broadcast.
+
+## Output
+
+The JSON includes the fields below. See [SDK enums and units](/sdk-enums) for shared permission display values; this table describes the CLI output types.
+
+| Fields                                                          | Meaning                                                                                                                                            |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signerStatus`, `policyStatus`                                  | Signer is `pending`, `active` or `revoked`; policy is `active` or `revoked`.                                                                       |
+| `executable`, `walletActivated`                                 | Grant eligibility and wallet activation booleans.                                                                                                  |
+| `policyVersion`                                                 | JSON integer; canonical imported policy version, currently `3`.                                                                                    |
+| `mode`                                                          | `direct-transfers` or `trusted-programs`.                                                                                                          |
+| `signerAddress`, `policyAddress`, `policyHash`                  | Bound addresses and canonical policy hash.                                                                                                         |
+| `nonce`, `walletNonce`, `sequence`                              | Decimal strings: `nonce` equals `walletNonce`, the shared nonce used by activation; `sequence` is the imported policy's scoped execution sequence. |
+| `controlEpoch`, `enrollmentEpoch`, `grantId`                    | Decimal strings for revocation state and grant ID.                                                                                                 |
+| `validFrom`, `validUntil`, `expiresAt`, `chainTime`, `unixTime` | Unix-second decimal strings. `expiresAt` equals `validUntil`; `chainTime` equals `unixTime`.                                                       |
+| `maxTransactions`, `remainingTransactions`                      | Decimal strings for transaction limits and remaining counts. A batch consumes one transaction.                                                     |
+| `remainingNative`, `remainingNativeLamports`                    | Same native counter in lamports as a decimal string. Interpret with the policy's financial limit kind.                                             |
+| `remainingTokens`                                               | Eight decimal-string counters in policy order, including unused slots; interpret with token rules.                                                 |
+| `tokenRules`                                                    | JSON integer counting active token rules.                                                                                                          |
+| `observedSlot`                                                  | Finalized snapshot slot as a JSON integer.                                                                                                         |
+| `pendingTransaction`                                            | `null` or an object with `signature` and `kind`. Kinds are `activateSigner` or `execute`; transfers use `execute`.                                 |
+
+`executable` is not approval of an arbitrary instruction or proof of funding. A zero financial counter alone does not distinguish an unlimited, denied, unused or exhausted rule.
+
+Missing or closed required accounts cause an error. Use [reconcile](/cli/reconcile) to resolve an existing journal after revocation or policy closure. See [storage and crash recovery](/cli-wallet#recovery).

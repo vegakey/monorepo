@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../../src/state",
+    "crate_root": "root_nonce.rs",
+    "crate_name": "vega_root_nonce",
+    "edition": "2021",
+    "target": "x86_64-unknown-linux-gnu",
+    "source_files": ["root_nonce.rs"]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": ["is_revocation", "root_nonce_status"]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      { "module": "Spec", "path": "Spec.lean", "role": "specification" },
+      { "module": "Proof", "path": "Proof.lean", "role": "proof" }
+    ]
+  }
+}

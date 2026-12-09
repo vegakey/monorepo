@@ -1,0 +1,86 @@
+---
+title: Wallet lifecycle example
+description: Initialize, activate, enroll a signature grant and execute an action.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+## Wallet lifecycle example
+
+The RPC client handles a complete initialize/activate/enroll/execute lifecycle
+with inline v1 instructions. The host supplies trusted deployment options,
+retained record and credential keys, an explicit policy and reviewed instructions:
+
+```ts
+import type { TransactionInstruction } from "@solana/web3.js";
+import {
+	createPasskeyWalletClient,
+	type PasskeyWalletClientOptions,
+	type PasskeyWalletCreateGrantOptions,
+} from "@vegakey/sdk/passkey-wallet/client";
+
+async function createAndUseGrant(
+	options: PasskeyWalletClientOptions,
+	input: Extract<PasskeyWalletCreateGrantOptions, { kind: "signature" }>,
+	instructions: readonly TransactionInstruction[],
+) {
+	const client = await createPasskeyWalletClient(options);
+	await client.initialize();
+	await client.activate();
+	const grant = await client.createGrant(input);
+	const signature = await client.execute({
+		authority: client.vaultAddress,
+		instructions,
+		authorization: {
+			kind: "grant",
+			proof: { kind: "signature", signer: input.credential },
+		},
+	});
+	return { client, grant, signature };
+}
+```
+
+Configure durable intent hooks before any write and reconcile an interrupted
+phase before calling it again. The credential must match the selected delegate
+key and record. The grant's immutable policy must allow the reviewed instructions.
+Source support does not establish device compatibility.
+
+### Low-level ML-DSA-44 initialization
+
+The host creates the all-zero, rent-exempt 20,928-byte wallet account using a
+retained keypair, then builds its exact origin-list initialization:
+
+```ts
+import {
+	createPasskeyWalletInlineMultiOriginInitializeInstruction,
+	encodePasskeyWalletMultiOriginInitialization,
+} from "@vegakey/sdk/passkey-wallet";
+
+function buildInactiveWalletInitialization(input: {
+	programAddress: Uint8Array;
+	walletAddress: Uint8Array;
+	enrollment: Parameters<typeof encodePasskeyWalletMultiOriginInitialization>[0];
+}) {
+	return createPasskeyWalletInlineMultiOriginInitializeInstruction({
+		programAddress: input.programAddress,
+		walletAddress: input.walletAddress,
+		initializationPayload: encodePasskeyWalletMultiOriginInitialization(input.enrollment),
+	});
+}
+```
+
+`enrollment` supplies the domain, RP ID hash, 1–8 unique exact origins and raw
+1,312-byte ML-DSA-44 public key. The LF-separated origin list fits 192 bytes and
+uses mode `1` even with one origin. Addresses are raw bytes. The wallet is a
+writable signer, and initialization bytes travel directly after wire tag `135`.
+The host owns account creation, v1 transaction assembly, signing, simulation and
+confirmation. Enforce the serialized transaction and resource limits described
+in [inline builders](/onchain/inline-builders).
+
+Initialization creates inactive state. Complete [kind-9 activation](/onchain/inline-builders#activation-commitment)
+and verify finalized bindings before reporting readiness. ES256 and Falcon use
+their own initialization and authorization encoders; signed ES256 operations
+also require the preceding precompile and final Instructions sysvar.
+
+Retain the exact transaction intent and signatures while a submission may still
+land. Reconcile the original signature before retrying a phase. A confirmed
+initialization or action must not be repeated because a later phase failed.

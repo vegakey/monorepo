@@ -1,0 +1,138 @@
+---
+title: Testing accounts
+description: Test native wallet policies, popup recovery and account UI lifecycles in your application.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Test native wallet permissions against a compatible configured deployment and
+test account UI state with the SDK's memory adapters. These checks exercise
+different authority boundaries. Account-session mocks do not enforce a native
+policy or substitute for a delegate proof.
+
+## Test native permissions in your app
+
+Use your app's configured root client to create a policy with
+`permissions.transfers`, `permissions.trustedPrograms` or
+`permissions.fullExecution`, then call `createPermissionGrant` with a retained
+signer record and its delegate credential. Select the signing algorithm through
+`PasskeyWalletAlgorithm` and verify initialization and finalized activation before
+enabling actions. Policy enrollment needs a compatible program.
+
+Pin RPC, genesis, program, domain and policy version; use test funds. Confirm
+chain state rather than treating UI success as enforcement. Check
+`getPermissionGrant` after each case:
+
+| Case                                 | Verify                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Allowed and rejected actions         | Cumulative gross budgets, recipient owners, expiry, transaction counts, exact sequence/nonce and revocation.    |
+| Trusted programs and full execution  | No financial cap; full execution is outside popup/CLI login approval.                                           |
+| Atomic batch                         | One accepted batch consumes one transaction; policies have no instruction-count field.                          |
+| Activation interrupted or canceled   | Retain the same signer; never replace it or grant unrestricted authority as recovery.                           |
+| Submission interrupted across reload | Persist signed intent before broadcast; block new writes and reconcile the same signature without resubmitting. |
+| Sponsor failure                      | Distinguish fee payment from wallet authorization and vault funding.                                            |
+
+See [Transaction execution](/transaction-execution) for submission boundaries.
+
+In the playground, test both **Burner keypair (test only)** and
+**Passkey-protected key**. Protected signing must use the saved protector and stop
+on unsupported PRF without plaintext fallback. Direct owner spending uses the
+existing native account passkey, without PRF or a new grant.
+
+## Mock account sessions
+
+Use `createMockAccountAdapters` from `@vegakey/sdk/testing` to test the actual `createVegakeyAccountClient` without a service or a browser prompt. Each call returns `{ provider, passkeys }` and starts signed out. The helper is available only through the testing entrypoint.
+
+This is a test-only memory fake. It does not use cookies, private keys or production bearer authority. It does not verify WebAuthn, sign chain transactions or create a real program wallet. Its account address is a fixture, not proof of wallet ownership. Keep it out of production account configuration.
+
+## Test the lifecycle
+
+The following complete Vitest test creates an account, grants access, revokes it and signs out. Always close the client to clear its local timers and listeners.
+
+```ts
+import { expect, it } from "vitest";
+import { createVegakeyAccountClient } from "@vegakey/sdk";
+import { createMockAccountAdapters } from "@vegakey/sdk/testing";
+
+it("revokes agent access and signs out", async () => {
+	const { provider, passkeys } = createMockAccountAdapters();
+	const client = createVegakeyAccountClient({ provider, passkeys });
+	try {
+		expect(await client.restore()).toBeNull();
+		const session = await client.createAccount();
+		const grant = await client.grantAgentAccess({
+			agentId: "test-agent",
+			scopes: ["account:read"],
+			expiresAt: Math.min(Date.now() + 30_000, session.expiresAt),
+		});
+		expect(await client.listAgentGrants()).toEqual([grant]);
+		const revoked = await client.revokeAgentAccess(grant.id);
+		expect(revoked.revokedAt).toBeDefined();
+		await client.signOut();
+		expect(await client.restore()).toBeNull();
+	} finally {
+		client.close();
+	}
+});
+```
+
+The test exercises the same client validation and lifecycle used with your trusted provider.
+
+## Configure identity and time
+
+`createMockAccountAdapters(options?)` accepts:
+
+| Option                | Default                                                                                       | Contract                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `account`             | `{ id: "mock-account", address: "11111111111111111111111111111111", chain: "solana:devnet" }` | A `VegakeySolanaAccount` with a valid address, supported chain and valid ID. The fake copies it.                     |
+| `sessionDurationMs`   | `3_600_000`                                                                                   | Positive safe integer milliseconds.                                                                                  |
+| `challengeDurationMs` | `60_000`                                                                                      | Positive safe integer milliseconds.                                                                                  |
+| `now`                 | `Date.now`                                                                                    | A function returning a positive safe integer Unix timestamp in milliseconds. Expiry sums must also be safe integers. |
+
+The client uses `Date.now()` for validation and local timers. Use Vitest fake timers and `vi.setSystemTime()` to align both clocks when testing expiry. An injected `now` controls only the fake provider; it does not replace the client's clock.
+
+The fake consumes single-use challenges, validates expiry and binds grants to
+the issuing session. Test rejected, expired and replayed completions. Responses
+must be the exact objects returned by its passkey adapter; serialized copies are
+invalid. Client `close()` leaves the fake provider session intact, while
+`signOut()` invalidates it. The fake has no spending API.
+
+## Test browser passkeys and transactions
+
+Test your application's sign-in and approval flows against its configured provider
+using a browser virtual authenticator. Cover registration, returning-user sign-in,
+user cancellation, exact RP ID and origin checks, expired challenges and replay
+rejection. Run real-device checks separately for each supported browser and
+credential provider. A virtual authenticator does not prove device compatibility.
+The [approval test source](https://github.com/spinlost/vega/blob/development/apps/account/e2e/approval.spec.ts)
+provides reference cases for these boundaries.
+
+Use the [native test matrix](#test-native-permissions-in-your-app) for chain
+integration. Memory adapters and virtual authenticators do not establish device
+compatibility or native enforcement. See [Passkeys](/passkeys) for the separate
+credential boundary.
+
+## Exercise durable operation UI
+
+Test `operations.get(operationId)` after reload and use its exact handle for
+`wait()` or `reconcile()`. Reconciliation can remain pending; wait timeout must
+retain the handle with `OPERATION_PENDING` recovery. Neither may resend. Verify that
+pending disables a new mutation and that the UI does not invent another ID after
+a timeout. Persist the business ID before starting the action. Test finalized
+intents at confirmed-only visibility: they must remain pending until the required
+commitment is met. Reconciliation must never sign or broadcast.
+
+Cover read-only restore of retained delivery without a binding: show resume, not
+activation. Exercise the cumulative 1,024-ID capacity and planned key/grant rotation;
+terminal IDs are not evicted.
+
+Test `cancelAuthorization` before approval and after committed approval. Only the
+awaiting request can be safely canceled/restarted; committed approval remains a
+restore or revoke task. Verify token transfers with existing source/destination
+accounts, verified mint decimals and permitted raw units. Missing accounts and
+unsupported Token-2022 extensions must not trigger automatic setup or a root
+approval fallback.
+
+Use the [Vanilla](https://github.com/spinlost/vega/tree/development/examples/vanilla-wallet-session),
+[React](https://github.com/spinlost/vega/tree/development/examples/react-wallet-session)
+or [Next.js](https://github.com/spinlost/vega/tree/development/examples/next-wallet-session)
+starter for deployment configuration, backend sponsorship and retained operations.

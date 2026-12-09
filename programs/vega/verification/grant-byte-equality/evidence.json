@@ -1,0 +1,132 @@
+{
+  "status": "selected_unit_verified",
+  "claim": "Proof.verify : Expected.claim",
+  "spec_sha256": "47037e388c7405e0fe0a1ad7c1c29262e192981d21e49e566dc4245c4ec32b70",
+  "source_sha256": "cea451c240183a23ea139f3e31afc8a3234e2557fe79f33204c5f1723d8bb986",
+  "lean_version": "4.35.0",
+  "lean_commit": "eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
+  "capture": {
+    "source_sha256": "cea451c240183a23ea139f3e31afc8a3234e2557fe79f33204c5f1723d8bb986",
+    "selected": [
+      {
+        "def_id": 5,
+        "path": "equal_range",
+        "body_index": 0
+      }
+    ],
+    "unsupported": [],
+    "body_count": 1,
+    "old_body7_equals_new_body0": true,
+    "new_capture_sha256": "dccd7c0f7f9e58398144b0cf19022c686fc4918cce481c9e7db86b11bd0b918b",
+    "new_Captured_lean_sha256": "39f4546503171987f1d9999a9a4cec14769891ccd107d82feab986b9c109720b",
+    "body_canonical_sha256": "16f2c4c47f4dded40e4efdf98eb9a574170e3081a931f7785b27d0295374baac",
+    "old_capture": "/Users/spinlost/.tact/scratchpad/01a25684-7c96-7600-bc52-8ec5c4980731/native-x86/p0-policy-core-guarded/capture.json",
+    "new_capture": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/stock-default-artifacts/capture/capture.json",
+    "compiler": {
+      "commit": "f8a08b688cbe60acc386ed1fbd1b7cbaaf5576b1",
+      "version": "1.98.0-nightly (f8a08b688 2026-05-30)",
+      "sysroot": "/opt/anneal/rust",
+      "rustc_sha256": "34dfb2ba46cb0a87e7059f484cdfc1d2928df449144acdbc57c8811be9aa41d1",
+      "driver": {
+        "linkage": "dynamic_dso",
+        "driver_sha256": "1f3ac5968782c12fbf9df6701ed5915242abb8455044e5dac8ab2a68fd155547",
+        "dso_digests": {
+          "libLLVM.so.22.1-rust-1.98.0-nightly": "10b13617cc45091d9707991b67fda2993cbaece5c55165a9d055d0403233d481",
+          "libgcc_s.so.1": "ae044ece9877d38a4a4bcee7b9c15eed9b50d0dad24d41617eec8fff8bbd262d",
+          "librustc_driver-5d5a3c5207375ffc.so": "1f3ac5968782c12fbf9df6701ed5915242abb8455044e5dac8ab2a68fd155547",
+          "libz.so.1": "f972aad101dba8a8f5d9842cd53b834d58a1d3269b8f3390a8c23ee97ce5102d"
+        }
+      }
+    }
+  },
+  "proof_files": {
+    "EqualRangeEntry.lean": "a3105b60d2bcd5abdbe78efa0a525d2db9c6f7f22f6e47b1cb634d6d5a890e55",
+    "EqualRangeTotal.lean": "e78574c6b829ffa613e3dcaf4a289bff74dba788fdfe199915414eec0d3e4e74",
+    "Sanity.lean": "74a7e86f7f926c565ff3d66cd647cea6dc7ab7b7c1a798cd699298b8b02a0bff",
+    "CallerBytes.lean": "669f3af9e6e8f3ff430260e5f679abdd0279e4c07ca198d110753f76a30a6882",
+    "EqualRangeInputs.lean": "0edbc97a531da155e07983aa7574060ad4acc66921ff1c7db152ad0ea1fc86f5",
+    "GrantMemory.lean": "11c38cd7dc902d388f4947d8f78636854223886b6fbdbc130157e096adb3e986",
+    "ByteLoad.lean": "d71006e047c5f42d0345ac6669f0b2ef6c44be88ba0b4f52bb45f73afa79f072",
+    "Proof.lean": "e255e6574ae29f0f2d0b78934dec0696224f2b5012a81cb87764d400e06fb1f8",
+    "Spec.lean": "47037e388c7405e0fe0a1ad7c1c29262e192981d21e49e566dc4245c4ec32b70",
+    "EqualRangeLoop.lean": "483a4f5a7c36411fc6c6465bc2594bd0f54a32a28d94e07f1f031b5a5bd67cf7",
+    "EqualRangeBytes.lean": "fe30cf90a47db910c523ed18c6196243d4b0e1dfa2b43836d6f19d6605bd6a94",
+    "EqualRange.lean": "b68ec2a4cabc202339f8d22a01ccf3194a5cecb1ccf887706f1e29269db14e65"
+  },
+  "allowed_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "logs": {
+    "compile": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/compile.log",
+    "axiom_audit": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/audit.log",
+    "stock_stdout": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/stock-default.stdout",
+    "stock_stderr": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/stock-default.stderr"
+  },
+  "protected_source_and_original_grant_policy_unchanged": true,
+  "request_sha256": "8aa8f4afb3b127a2a573a270534623e0a19d165119a54684a8e018598658fb88",
+  "axiom_audit_output": "'Proof.verify' depends on axioms: [propext, Classical.choice, Quot.sound]\n'Proof.property' depends on axioms: [propext, Classical.choice, Quot.sound]\n'GrantByteEquality.EqualRange.total' depends on axioms: [propext, Classical.choice, Quot.sound]\n'Sanity.empty_valid' depends on axioms: [propext]\n'Sanity.invalid_range_still_valid' depends on axioms: [propext]\n'Sanity.wrong_empty_result' does not depend on any axioms\n",
+  "snapshot_directory": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/compiled-stage",
+  "stock_attempts": [
+    {
+      "status": "tool_failed",
+      "phase": "audit",
+      "detail": "Lean interpreter exceeded --lean-memory-mb768 before proof elaboration",
+      "receipt": "/Users/spinlost/.tact/scratchpad/01a25684-7c96-7600-bc52-8ec5c4980731/native-x86/grant-byte-equality-agent2/stock-receipt.json"
+    },
+    {
+      "status": "selected_unit_verified",
+      "receipt": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/stock-receipt.json",
+      "memory": "stock defaults; no memory override",
+      "total_ms": 921207
+    }
+  ],
+  "stock_receipt": {
+    "path": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/stock-receipt.json",
+    "sha256": "15e67ce8e178f15a93d4550c95031eb279d14ddd96f213b4985fcf17c6d24c8f",
+    "status": "selected_unit_verified",
+    "scope": {
+      "kind": "selected_unit",
+      "roots": [
+        "equal_range"
+      ]
+    },
+    "exact_type": true,
+    "canonical_root": "Trusted.MirSemantics.UnitTheoremV2",
+    "theorem": "Proof.verify",
+    "expected": "Expected.claim",
+    "replay": true,
+    "kernels_passed": [
+      "con-ron"
+    ],
+    "replayed_declarations": 4822,
+    "sorry_declarations": [],
+    "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "taint_reasons": [],
+    "spec_warnings": [],
+    "bindings": {
+      "captureSha256": "dccd7c0f7f9e58398144b0cf19022c686fc4918cce481c9e7db86b11bd0b918b",
+      "modelManifestSha256": "ad6fa8ce26c3a5872fc7092e611ec4a678f28fc5f65fcac8f523875b8be73929",
+      "requestSha256": "e81cbe1fcaeed052182e692bac57df6fddcf29ef02eddd9434713f6b4fdd9419",
+      "specificationManifestSha256": "c994b1018e4a1336bb985e86194b051f3377a4c5b703a8ff440f82ac174216f7"
+    },
+    "timing_ms": {
+      "capture": 7583,
+      "proof_and_audit": 911803,
+      "total": 921207
+    },
+    "artifacts": "/Users/spinlost/.tact/scratchpad/01a25758-bb25-7be3-ba8f-e5647439c160/stock-default-artifacts",
+    "request_includes_defaults": true,
+    "authored_request_sha256": "8aa8f4afb3b127a2a573a270534623e0a19d165119a54684a8e018598658fb88",
+    "retained_expanded_request_sha256": "e81cbe1fcaeed052182e692bac57df6fddcf29ef02eddd9434713f6b4fdd9419",
+    "all_authored_sources_match_receipt_and_compiled_snapshot": true,
+    "audit_spec_warnings": [],
+    "repository_receipt_checker": "bun programs/vega/verification/check-receipt.ts: passed"
+  },
+  "protected_file_count_checked": 17
+}

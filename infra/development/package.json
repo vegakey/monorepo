@@ -1,0 +1,28 @@
+{
+	"name": "@vegakey/development-infra",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"check": "just development-infra-check",
+		"typecheck": "just development-infra-typecheck",
+		"test": "just development-infra-test",
+		"fund:wallet": "just development-infra-fund-wallet",
+		"build:program": "just development-infra-build-program",
+		"plan": "just development-infra-plan",
+		"deploy": "just development-infra-deploy"
+	},
+	"dependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.87",
+		"@alchemy.run/railway": "2.0.0-beta.87",
+		"@distilled.cloud/railway": "1.0.0-rc.20",
+		"@effect/platform-bun": "4.1.7",
+		"@effect/platform-node": "4.1.7",
+		"alchemy": "2.0.0-beta.87",
+		"effect": "4.1.7"
+	},
+	"devDependencies": {
+		"@types/bun": "1.3.11",
+		"typescript": "^5.8.3"
+	}
+}

@@ -1,0 +1,60 @@
+---
+title: Permissions
+description: Build an exact native grant review and connect it to your host.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+The Swift account client sends SOL with fresh root approval. Scoped grants need your host's policy construction, owner-approved enrollment, activation and transaction recovery. Native review models display the decision; they do not create authority.
+
+## Request account data and grant review
+
+`requestedPermissions` describes account-data requests. For a grant decision, create a typed review from an immutable preparation:
+
+```swift
+import Foundation
+import VegakeyUI
+
+@MainActor
+func grantReviewConfiguration(
+    operationID: String,
+    accountID: String,
+    expiresAt: Date,
+    agent: VegaApprovalReviewAgent,
+    decodedPolicy: VegaUIJSON
+) -> VegaAccountModalConfiguration {
+    var configuration = VegaAccountModalConfiguration(mode: .account)
+    configuration.approvalReview = VegaApprovalReviewRequest(
+        requestId: operationID,
+        appName: "Example app",
+        requestingOrigin: "https://app.example.com",
+        subject: accountID,
+        expiresAt: expiresAt.timeIntervalSince1970 * 1000,
+        content: .grant(agent: agent, policy: decodedPolicy)
+    )
+    return configuration
+}
+```
+
+These arguments come from your trusted host. `decodedPolicy` describes the complete canonical policy bytes retained under `operationID`; it is not a policy builder. Use the actual delegate key/algorithm, string amounts, epoch milliseconds for review expiry and exact Unix seconds for policy validity.
+
+Present with `VegaAccountPresenter(host:configuration:)` and advertise `.approveRequest`/`.denyRequest`. Resolve the retained preparation when `handle(_:)` receives the decision; recheck its identity, delegate, wallet, deployment, nonce, expiry and current login generation before prompting/submission. Changed facts require review again. See [the host contract](/ios/host#handle).
+
+## Wallet permissions
+
+Choose the policy in your program adapter using [Program permissions](/program-permissions), then derive review data from those exact bytes. The Swift account client has no equivalent of TypeScript's `permissions.transfers` builder.
+
+| Mode | What review must make clear |
+| --- | --- |
+| Direct transfers | Exact asset/base-unit budgets, mint/token program, recipient rules, validity and transaction count. |
+| Trusted programs | Approved programs/instruction prefixes, validity and count; **no financial cap**. |
+| Full execution | Validity/count for compatible calls; **no financial cap** or root administration. |
+
+Use finite limits for limited access. Keep large integers out of `Double`. [The canonical permission rules](/program-permissions) define token support, cumulative budgets, runtime signer requirements and encoding.
+
+## What the account review shows
+
+`VegaNativePortalGrant` holds host-decoded policy/detail rows and remaining limits. Its `revision` binds canonical policy bytes/hash, signer/policy addresses and replay state. Supply verified chain facts; UI models do not validate binary policies.
+
+After approval, obtain fresh root proof, submit the retained preparation and reconcile it. A cryptographic delegate also needs possession activation before execution. Account device enrollment supports a narrower policy subset; see [account review restrictions](/permissions#what-the-account-review-shows).
+
+Continue with [Grant lifecycle](/ios/grant-lifecycle).

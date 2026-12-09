@@ -1,0 +1,131 @@
+---
+title: UI reference
+description: Adapt clients and present SwiftUI or UIKit account trays.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Import `VegakeyUI` and run on `MainActor`. Use one presenter per presentation; see [the tray example](/ios-ui#present-a-swiftui-account-tray).
+
+## Store init
+
+```swift
+@MainActor init(client: VegaAccountClient)
+```
+
+Observes the shared client's account and wallet state. Publishes `state`, `walletState` and optional exact decimal **SOL** `balance` after wallet setup/refresh. Implements `VegaAccountModalObservingHost`. Call `client.restore()` explicitly at startup. The default adapter implements account sign-in, wallet setup, SOL sends and recovery; custom payments, arbitrary approvals, grants and agents need a custom host.
+
+## Store close
+
+```swift
+@MainActor func close()
+```
+
+Idempotently cancels store work, detaches observations and presentation listeners, and publishes closed presentation state. The shared client remains usable; this does not sign it out or undo accepted mutations.
+
+## Presenter init
+
+```swift
+@MainActor init(host: any VegaAccountModalHost,
+    configuration: VegaAccountModalConfiguration = .init())
+
+@MainActor convenience init(client: VegaAccountClient,
+    configuration: VegaAccountModalConfiguration = .init())
+```
+
+The client overload owns a store adapter; the host overload reads authoritative snapshots and observes an observing host automatically. Retain as a `StateObject` or app-owned object. Use a separate presenter/binding for each child tray.
+
+## Presenter refresh
+
+```swift
+@MainActor func refresh(
+    configuration: VegaAccountModalConfiguration? = nil)
+```
+
+Rereads `host.getPresentation()`. Optional configuration replaces trusted input; `nil` retains it. Call after external identity, wallet, operation or request changes unless observed. Changed configuration, unexpected ownership or review mismatch cancels active work. Closed presenters ignore refresh.
+
+## Presenter close
+
+```swift
+@MainActor func close()
+```
+
+Idempotently cancels work and observations, including its owned store. Does not sign out the client or change a caller-owned presentation binding. Close in tray `onDismiss` after exit; create a new presenter next time. Cancellation cannot reverse service/chain mutations; hosts retain recovery IDs.
+
+## Account view
+
+<a id="view" />
+
+```swift
+@MainActor init(presenter: VegaAccountPresenter, showsHeader: Bool = true,
+    onDismiss: (() -> Void)? = nil)
+
+@MainActor init(host: any VegaAccountModalHost,
+    configuration: VegaAccountModalConfiguration = .init(),
+    onFailure: ((VegaModalError) -> Void)? = nil, showsHeader: Bool = true,
+    onDismiss: (() -> Void)? = nil)
+```
+
+Embeds content in your own container. Supply a presenter, or a host for view-owned presentation. Your container owns layout, dismissal and retirement; `showsHeader` controls the built-in header. External host changes need observation or refresh.
+
+## Account tray
+
+<a id="tray" />
+
+```swift
+@MainActor init(isPresented: Binding<Bool>, presenter: VegaAccountPresenter,
+    style: VegaAccountTrayStyle = .compact, isNested: Bool = false,
+    onDismiss: @escaping () -> Void = {})
+
+@MainActor init(isPresented: Binding<Bool>, host: any VegaAccountModalHost,
+    configuration: VegaAccountModalConfiguration = .init(),
+    style: VegaAccountTrayStyle = .compact, isNested: Bool = false,
+    onFailure: ((VegaModalError) -> Void)? = nil,
+    onDismiss: @escaping () -> Void = {})
+```
+
+Overlay view with a retained presenter or view-owned host presenter. `.compact` measures height; `.fullscreen` fills the viewport. Keep mounted until exit and `onDismiss` finish; close a supplied presenter there. Each child needs its own presenter/binding. Prefer the modifier below to also block covered content.
+
+## Tray modifier
+
+```swift
+@MainActor func vegaAccountTray(isPresented: Binding<Bool>,
+    presenter: VegaAccountPresenter, style: VegaAccountTrayStyle = .compact,
+    isNested: Bool = false, onDismiss: @escaping () -> Void = {}) -> some View
+```
+
+Apply to the app content the tray covers: it preserves mounted content and blocks covered interaction/accessibility. Keep the modifier mounted when `isPresented` becomes false until `onDismiss` fires. `isNested` marks a child tray. Per-route scroll-offset restoration is not implemented.
+
+## UIKit init
+
+<a id="controller-init" />
+
+```swift
+@MainActor init(host: any VegaAccountModalHost,
+    configuration: VegaAccountModalConfiguration = .init(),
+    trayStyle: VegaAccountTrayStyle = .compact, isNested: Bool = false)
+```
+
+The controller exposes `presenter`, current configuration, `onFailure` and `onDismiss`. Retain it and present with `animated: false` so the tray owns motion. Adapt an account client with `VegaAccountStore(client:)`.
+
+## UIKit refresh
+
+<a id="controller-refresh" />
+
+```swift
+@MainActor func refresh(
+    configuration: VegaAccountModalConfiguration? = nil)
+```
+
+Forwards to presenter refresh after external state/request changes. Each login needs a fresh host `contextId`, including same-account relogin. Close/recreate presentation for its next lifetime.
+
+## UIKit close
+
+<a id="controller-close" />
+
+```swift
+@MainActor func close()
+```
+
+Cancels presenter work and animates exit. Completion closes the presenter, dismisses a modal controller without UIKit animation and invokes `onDismiss`. Keep retained until then; an embedded owner removes it in the callback. Reconcile uncertain accepted operations separately.
+
+Source: `VegaAccountStore.swift`, `VegaAccountPresenter.swift`, `VegaAccountView.swift`, `VegaAccountTray.swift`, and `VegaAccountViewController.swift` in `ios/Sources/VegakeyUI`.

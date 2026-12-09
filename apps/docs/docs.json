@@ -1,0 +1,1059 @@
+{
+	"$schema": "https://holocron.so/docs.json",
+	"name": "Vegakey",
+	"description": "Configure Solana account experiences and scoped agent access with Vegakey.",
+	"colors": {
+		"primary": "#0a0a0a",
+		"dark": "#0a0a0a",
+		"light": "#f9f8f6"
+	},
+	"appearance": {
+		"default": "system"
+	},
+	"logo": {
+		"light": "/flower-black.svg",
+		"dark": "/flower-white.svg",
+		"text": "Vega",
+		"href": "/"
+	},
+	"navbar": {
+		"links": [
+			{
+				"label": "Dashboard",
+				"href": "https://playground.vegakey.org/"
+			},
+			{
+				"type": "github",
+				"href": "http://github.com/vegakey/monorepo"
+			}
+		],
+		"primary": {
+			"type": "button",
+			"label": "Get Started",
+			"href": "https://account.vegakey.org/"
+		}
+	},
+	"favicon": "/icon.svg",
+	"assistant": {
+		"enabled": true
+	},
+	"layout": {
+		"maxWidth": 1600
+	},
+	"navigation": {
+		"tabs": [
+			{
+				"tab": "Guides",
+				"groups": [
+					{
+						"group": "Get started",
+						"pages": ["index", "sdk-platforms", "installation", "first-transaction"]
+					},
+					{
+						"group": "Wallet payments",
+						"pages": ["fund-your-wallet", "send-payments"]
+					},
+					{
+						"group": "Web account UI",
+						"pages": ["account-configuration", "sign-in", "pages", "button-styling"]
+					},
+					{
+						"group": "Passkeys and PQ",
+						"pages": [
+							"passkeys",
+							"passkey-domains",
+							"post-quantum",
+							"passkey-wallet-roots",
+							"passkey-grant-keys"
+						]
+					},
+					{
+						"group": "Test and recover",
+						"pages": ["testing", "errors", "grant-closures"]
+					}
+				]
+			},
+			{
+				"tab": "TypeScript SDK",
+				"groups": [
+					{
+						"group": "Overview",
+						"pages": ["typescript-sdk"]
+					},
+					{
+						"group": "Guides",
+						"pages": [
+							"react-and-nextjs",
+							"backend-authentication",
+							"permissions",
+							"grant-lifecycle",
+							"session-lifecycle",
+							"create-and-consume-grant"
+						]
+					},
+					{
+						"group": "Reference",
+						"pages": [
+							"wallet-session-reference",
+							"react-reference",
+							"sdk-reference",
+							"hosted-reference",
+							"sdk-enums"
+						]
+					}
+				]
+			},
+			{
+				"tab": "iOS SDK",
+				"groups": [
+					{
+						"group": "Overview",
+						"pages": ["ios-sdk"]
+					},
+					{
+						"group": "Guides",
+						"pages": [
+							"ios/permissions",
+							"ios/grant-lifecycle",
+							"ios/session-lifecycle",
+							"ios-signing",
+							"ios-ui"
+						]
+					},
+					{
+						"group": "Reference",
+						"pages": [
+							"ios/account",
+							"ios/wallet",
+							"ios/passkeys",
+							"ios/signing",
+							"ios/ui",
+							"ios/host"
+						]
+					}
+				]
+			},
+			{
+				"tab": "Program",
+				"groups": [
+					{
+						"group": "Overview",
+						"pages": ["smart-contract"]
+					},
+					{
+						"group": "Guides",
+						"pages": [
+							"owner-approvals-and-grants",
+							"transaction-execution",
+							"program-permissions",
+							"fee-sponsorship",
+							"subaccounts",
+							"program-clients"
+						]
+					},
+					{
+						"group": "Reference",
+						"pages": [
+							"onchain-reference",
+							"onchain/create-client",
+							"onchain/client-methods",
+							"onchain/execution-and-grants",
+							"onchain/permissions",
+							"onchain/additional-signers",
+							"onchain/native-authorities",
+							"onchain/inline-builders",
+							"onchain/challenge",
+							"onchain/types",
+							"onchain/transaction-recovery",
+							"onchain/approval-recovery",
+							"onchain/lifecycle-example",
+							"signature-verification",
+							"formal-verification"
+						]
+					}
+				]
+			},
+			{
+				"tab": "CLI",
+				"groups": [
+					{
+						"group": "Overview",
+						"pages": ["agent-wallet"]
+					},
+					{
+						"group": "Reference",
+						"pages": [
+							"cli-overview",
+							"cli-login",
+							"cli-wallet",
+							"cli/login",
+							"cli/init",
+							"cli/import",
+							"cli/activate",
+							"cli/status",
+							"cli/transfer",
+							"cli/execute",
+							"cli/reconcile",
+							"cli/mcp-serve"
+						]
+					}
+				]
+			},
+			{
+				"tab": "MCP",
+				"mcp": "mcp-tools.json",
+				"groups": [
+					{
+						"group": "Overview",
+						"pages": ["agent-mcp"]
+					},
+					{
+						"group": "Reference",
+						"pages": [
+							"mcp-reference",
+							{
+								"group": "Set up access",
+								"pages": ["vega_agent_init", "vega_agent_login", "vega_agent_import"]
+							},
+							{
+								"group": "Read and recover",
+								"pages": [
+									"vega_status",
+									"vega_reconcile",
+									"vega_wallet",
+									"vega_balance",
+									"vega_tokens",
+									"vega_agent_identity",
+									"vega_address_balance",
+									"vega_signers",
+									"vega_signer",
+									"vega_subaccounts",
+									"vega_subaccount"
+								]
+							},
+							{
+								"group": "Wallet actions",
+								"pages": [
+									"vega_agent_activate",
+									"vega_transfer",
+									"vega_transfer_token",
+									"vega_execute",
+									"vega_close_token_accounts"
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"tab": "API",
+				"groups": [
+					{
+						"group": "Overview",
+						"pages": ["api-reference", "device-api"]
+					},
+					{
+						"group": "Reference",
+						"pages": [
+							{
+								"group": "Device delivery",
+								"pages": [
+									"POST /api/v1/account/wallet/device/start",
+									"POST /api/v1/account/wallet/device/poll",
+									"POST /api/v1/account/wallet/device/ack",
+									"POST /api/v1/account/wallet/device/cancel"
+								]
+							},
+							{
+								"group": "Account wallet",
+								"pages": [
+									"GET /api/v1/account/wallet",
+									"GET /api/v1/account/wallet/balance",
+									"POST /api/v1/account/wallet/connect-options",
+									"POST /api/v1/account/wallet/connect",
+									"GET /api/v1/account/wallet/grants",
+									"GET /api/v1/account/wallet/agents",
+									"GET /api/v1/account/wallet/approvals",
+									"GET /api/v1/account/wallet/device",
+									"POST /api/v1/account/wallet/device/deny"
+								]
+							},
+							{
+								"group": "Wallet actions",
+								"pages": [
+									"POST /api/v1/account/wallet/send-options",
+									"POST /api/v1/account/wallet/grants/create-options",
+									"POST /api/v1/account/wallet/grants/revoke-options",
+									"GET /api/v1/account/wallet/send",
+									"POST /api/v1/account/wallet/send",
+									"POST /api/v1/account/wallet/send/reconcile",
+									"GET /api/v1/account/wallet/grants/create",
+									"POST /api/v1/account/wallet/grants/create",
+									"POST /api/v1/account/wallet/grants/create/reconcile",
+									"GET /api/v1/account/wallet/grants/revoke",
+									"POST /api/v1/account/wallet/grants/revoke",
+									"POST /api/v1/account/wallet/grants/revoke/reconcile",
+									"POST /api/v1/account/wallet/send/acknowledge"
+								]
+							},
+							{
+								"group": "Hosted approvals",
+								"pages": [
+									"POST /api/v1/approvals/v1/capabilities",
+									"POST /api/v1/approvals/v1/requests/message",
+									"POST /api/v1/approvals/v1/requests/action",
+									"POST /api/v1/approvals/v1/requests/grant",
+									"POST /api/v1/approvals/v1/requests/get",
+									"POST /api/v1/approvals/v1/requests/cancel",
+									"POST /api/v1/approvals/v1/messages/verify",
+									"POST /api/v1/approvals/v1/approvals/verify",
+									"POST /api/v1/approvals/v1/approvals/consume",
+									"POST /api/v1/approvals/v1/grants/authorize",
+									"POST /api/v1/approvals/v1/flows",
+									"POST /api/v1/approvals/v1/flows/{flowId}/exchange",
+									"POST /api/v1/approvals/v1/flows/{flowId}/result",
+									"POST /api/v1/approvals/v1/flows/{flowId}/cancel",
+									"POST /api/v1/approvals/v1/session",
+									"POST /api/v1/approvals/v1/requests/status",
+									"POST /api/v1/approvals/v1/grants/list",
+									"POST /api/v1/approvals/v1/sign-out"
+								]
+							},
+							{
+								"group": "Approval host",
+								"pages": [
+									"POST /api/v1/approvals/host/account/grants",
+									"GET /api/v1/approvals/host/flows/{flowId}",
+									"POST /api/v1/approvals/host/flows/{flowId}/challenge",
+									"POST /api/v1/approvals/host/flows/{flowId}/complete",
+									"POST /api/v1/approvals/host/flows/{flowId}/cancel-attempt",
+									"POST /api/v1/approvals/host/registration/options",
+									"POST /api/v1/approvals/host/registration/verify",
+									"POST /api/v1/approvals/host/sign-in/options",
+									"POST /api/v1/approvals/host/sign-in/verify"
+								]
+							}
+						]
+					}
+				],
+				"openapi": "openapi.json"
+			}
+		]
+	},
+	"seo": {
+		"metatags": {
+			"og:image:type": "image/png",
+			"og:image:width": "1200",
+			"og:image:height": "630",
+			"og:image:alt": "A glass pill Sign in button on a dark dotted grid.",
+			"og:video": "https://vegakey.org/open-graph.mp4",
+			"og:video:secure_url": "https://vegakey.org/open-graph.mp4",
+			"og:video:type": "video/mp4",
+			"og:video:width": "1200",
+			"og:video:height": "630",
+			"twitter:image:alt": "A glass pill Sign in button on a dark dotted grid."
+		}
+	},
+	"redirects": [
+		{
+			"source": "/install.sh",
+			"destination": "https://account.vegakey.org/install.sh",
+			"permanent": false
+		},
+		{
+			"source": "/actions",
+			"destination": "/pages#actions",
+			"permanent": true
+		},
+		{
+			"source": "/cli/help",
+			"destination": "/cli-overview#help-and-version",
+			"permanent": true
+		},
+		{
+			"source": "/cli/version",
+			"destination": "/cli-overview#help-and-version",
+			"permanent": true
+		},
+		{
+			"source": "/integration-support",
+			"destination": "/sdk-platforms#integration-options",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-close",
+			"destination": "/ios/account#close",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-configuration",
+			"destination": "/ios/account#configuration",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-connect-wallet",
+			"destination": "/ios/account#connect-wallet",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-create-account",
+			"destination": "/ios/account#create-account",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-get-state",
+			"destination": "/ios/account#get-state",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-init",
+			"destination": "/ios/account#init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-restore",
+			"destination": "/ios/account#restore",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-sign-in",
+			"destination": "/ios/account#sign-in",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-sign-out",
+			"destination": "/ios/account#sign-out",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-subscribe",
+			"destination": "/ios/account#subscribe",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-tray",
+			"destination": "/ios/ui#tray",
+			"permanent": true
+		},
+		{
+			"source": "/ios/account-view",
+			"destination": "/ios/ui#view",
+			"permanent": true
+		},
+		{
+			"source": "/ios/connect-wallet",
+			"destination": "/ios-sdk#configure-the-client",
+			"permanent": true
+		},
+		{
+			"source": "/ios/host-get-presentation",
+			"destination": "/ios/host#get-presentation",
+			"permanent": true
+		},
+		{
+			"source": "/ios/host-get-state",
+			"destination": "/ios/host#get-state",
+			"permanent": true
+		},
+		{
+			"source": "/ios/host-handle",
+			"destination": "/ios/host#handle",
+			"permanent": true
+		},
+		{
+			"source": "/ios/modal-configuration",
+			"destination": "/ios/host#configuration",
+			"permanent": true
+		},
+		{
+			"source": "/ios/modal-host",
+			"destination": "/ios/host#host",
+			"permanent": true
+		},
+		{
+			"source": "/ios/passkey-approve-wallet-challenge",
+			"destination": "/ios/passkeys#approve-wallet-challenge",
+			"permanent": true
+		},
+		{
+			"source": "/ios/passkey-authenticate",
+			"destination": "/ios/passkeys#authenticate",
+			"permanent": true
+		},
+		{
+			"source": "/ios/passkey-init",
+			"destination": "/ios/passkeys#init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/passkey-register",
+			"destination": "/ios/passkeys#register",
+			"permanent": true
+		},
+		{
+			"source": "/ios/presenter-close",
+			"destination": "/ios/ui#presenter-close",
+			"permanent": true
+		},
+		{
+			"source": "/ios/presenter-init",
+			"destination": "/ios/ui#presenter-init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/presenter-refresh",
+			"destination": "/ios/ui#presenter-refresh",
+			"permanent": true
+		},
+		{
+			"source": "/ios/secure-enclave-signer-init",
+			"destination": "/ios/signing#hardware-init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/signer-approve-wallet-challenge",
+			"destination": "/ios/signing#approve-wallet-challenge",
+			"permanent": true
+		},
+		{
+			"source": "/ios/signer-create-credential",
+			"destination": "/ios/signing#create-credential",
+			"permanent": true
+		},
+		{
+			"source": "/ios/signer-init",
+			"destination": "/ios/signing#prf-init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/signer-normalize-signature",
+			"destination": "/ios/signing#normalize-signature",
+			"permanent": true
+		},
+		{
+			"source": "/ios/signer-sign-assertion",
+			"destination": "/ios/signing#sign-assertion",
+			"permanent": true
+		},
+		{
+			"source": "/ios/signing-credential",
+			"destination": "/ios/signing#credential",
+			"permanent": true
+		},
+		{
+			"source": "/ios/software-signer-init",
+			"destination": "/ios/signing#software-init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/store-close",
+			"destination": "/ios/ui#store-close",
+			"permanent": true
+		},
+		{
+			"source": "/ios/store-init",
+			"destination": "/ios/ui#store-init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/vega-account-tray",
+			"destination": "/ios/ui#tray-modifier",
+			"permanent": true
+		},
+		{
+			"source": "/ios/view-controller-close",
+			"destination": "/ios/ui#controller-close",
+			"permanent": true
+		},
+		{
+			"source": "/ios/view-controller-init",
+			"destination": "/ios/ui#controller-init",
+			"permanent": true
+		},
+		{
+			"source": "/ios/view-controller-refresh",
+			"destination": "/ios/ui#controller-refresh",
+			"permanent": true
+		},
+		{
+			"source": "/ios/wallet-acknowledge-transaction",
+			"destination": "/ios/wallet#acknowledge-transaction",
+			"permanent": true
+		},
+		{
+			"source": "/ios/wallet-get-balance",
+			"destination": "/ios/wallet#get-balance",
+			"permanent": true
+		},
+		{
+			"source": "/ios/wallet-get-pending-transaction",
+			"destination": "/ios/wallet#get-pending-transaction",
+			"permanent": true
+		},
+		{
+			"source": "/ios/wallet-get-wallet",
+			"destination": "/ios/wallet#get-wallet",
+			"permanent": true
+		},
+		{
+			"source": "/ios/wallet-resume-transaction",
+			"destination": "/ios/wallet#resume-transaction",
+			"permanent": true
+		},
+		{
+			"source": "/ios/wallet-send-sol",
+			"destination": "/ios/wallet#send-sol",
+			"permanent": true
+		},
+		{
+			"source": "/mcp-capabilities",
+			"destination": "/agent-mcp#choose-tool-access",
+			"permanent": true
+		},
+		{
+			"source": "/native-wallet-sessions",
+			"destination": "/typescript-sdk",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/activation",
+			"destination": "/onchain/inline-builders#activation-commitment",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/algorithms",
+			"destination": "/onchain/types#signing-algorithm-enum",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/assertion-message",
+			"destination": "/onchain/challenge#encodepasskeywalletassertionmessageassertion",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/authorization",
+			"destination": "/onchain/challenge#encodepasskeywalletauthorizationinput-assertion-policy",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/challenge-digest",
+			"destination": "/onchain/challenge#createpasskeywalletchallengeinput",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/cpi-action",
+			"destination": "/onchain/challenge#encodepasskeywalletcpiactioninput",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/decode-state",
+			"destination": "/onchain/types#decodepasskeywalletstatedata",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/es256-assertions",
+			"destination": "/onchain/challenge#encodepasskeywalletes256authorization",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/execution-builders",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlineexecuteinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/falcon",
+			"destination": "/onchain/types#getpasskeywalletaccountsize",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-activate",
+			"destination": "/onchain/client-methods#activate",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-activate-signer",
+			"destination": "/onchain/additional-signers#activatesigner",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-all-supported-mints",
+			"destination": "/onchain/permissions#allsupportedmints",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-close-inactive-policies",
+			"destination": "/onchain/execution-and-grants#closeinactivepolicies",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-compile-passkey-wallet-permission-policy",
+			"destination": "/onchain/permissions#compilepasskeywalletpermissionpolicy",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-grant",
+			"destination": "/onchain/execution-and-grants#creategrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-native-permission-grant",
+			"destination": "/onchain/native-authorities#createnativepermissiongrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-passkey-wallet-close-expired-policy-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletcloseexpiredpolicyinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-passkey-wallet-inline-close-signer-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlineclosesignerinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-passkey-wallet-inline-scoped-batch-execute-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlinescopedbatchexecuteinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-passkey-wallet-inline-scoped-execute-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlinescopedexecuteinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-passkey-wallet-native-batch-execute-instruction",
+			"destination": "/onchain/native-authorities#createpasskeywalletnativebatchexecuteinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-passkey-wallet-native-execute-instruction",
+			"destination": "/onchain/native-authorities#createpasskeywalletnativeexecuteinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-create-permission-grant",
+			"destination": "/onchain/additional-signers#createpermissiongrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-decode-passkey-wallet-signer-state",
+			"destination": "/onchain/additional-signers#decodepasskeywalletsignerstate",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-activate-signer-action",
+			"destination": "/onchain/additional-signers#encodepasskeywalletactivatesigneraction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-close-signer-action",
+			"destination": "/onchain/additional-signers#encodepasskeywalletclosesigneraction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-enroll-native-authority-action",
+			"destination": "/onchain/native-authorities#encodepasskeywalletenrollnativeauthorityaction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-permission-policy",
+			"destination": "/onchain/permissions#encodepasskeywalletpermissionpolicy",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-prepare-signer-action",
+			"destination": "/onchain/additional-signers#encodepasskeywalletpreparesigneraction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-revoke-signer-action",
+			"destination": "/onchain/additional-signers#encodepasskeywalletrevokesigneraction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-scoped-batch-execute-action",
+			"destination": "/onchain/inline-builders#encodepasskeywalletscopedbatchexecuteaction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-encode-passkey-wallet-scoped-execute-action",
+			"destination": "/onchain/inline-builders#encodepasskeywalletscopedexecuteaction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-enroll-native-authority",
+			"destination": "/onchain/native-authorities#enrollnativeauthority",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-enroll-scoped-signer",
+			"destination": "/onchain/additional-signers#enrollscopedsigner",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-exact-mints",
+			"destination": "/onchain/permissions#exactmints",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-execute",
+			"destination": "/onchain/execution-and-grants#execute",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-execute-transaction",
+			"destination": "/onchain/execution-and-grants#executetransaction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-balance",
+			"destination": "/onchain/client-methods#getbalance",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-grant",
+			"destination": "/onchain/execution-and-grants#getgrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-native-permission-grant",
+			"destination": "/onchain/native-authorities#getnativepermissiongrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-permission-grant",
+			"destination": "/onchain/execution-and-grants#getpermissiongrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-recovery",
+			"destination": "/onchain/approval-recovery#getrecovery",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-signer",
+			"destination": "/onchain/additional-signers#getsigner",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-get-wallet-state",
+			"destination": "/onchain/client-methods#getwalletstate",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-hash-passkey-wallet-permission-policy",
+			"destination": "/onchain/permissions#hashpasskeywalletpermissionpolicy",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-initialize",
+			"destination": "/onchain/client-methods#initialize",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-list-grants",
+			"destination": "/onchain/execution-and-grants#listgrants",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-list-native-permission-grants",
+			"destination": "/onchain/native-authorities#listnativepermissiongrants",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-list-permission-grants",
+			"destination": "/onchain/execution-and-grants#listpermissiongrants",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-list-recoveries",
+			"destination": "/onchain/approval-recovery#listrecoveries",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-list-signers",
+			"destination": "/onchain/additional-signers#listsigners",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-owners",
+			"destination": "/onchain/permissions#owners",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-permissions-full-execution",
+			"destination": "/onchain/permissions#permissionsfullexecution",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-permissions-transfers",
+			"destination": "/onchain/permissions#permissionstransfers",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-permissions-trusted-programs",
+			"destination": "/onchain/permissions#permissionstrustedprograms",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-reconcile-recovery",
+			"destination": "/onchain/approval-recovery#reconcilerecovery",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-reconcile-transaction",
+			"destination": "/onchain/transaction-recovery#reconciletransaction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-request-airdrop",
+			"destination": "/onchain/client-methods#requestairdrop",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-revoke-all-scoped",
+			"destination": "/onchain/execution-and-grants#revokeallscoped",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-revoke-grant",
+			"destination": "/onchain/execution-and-grants#revokegrant",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-revoke-scoped-signers",
+			"destination": "/onchain/execution-and-grants#revokescopedsigners",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-revoke-signer",
+			"destination": "/onchain/additional-signers#revokesigner",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-send-sol",
+			"destination": "/onchain/client-methods#sendsol",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/client-sol",
+			"destination": "/onchain/permissions#sol",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-activation-policy-commitment",
+			"destination": "/onchain/inline-builders#createpasskeywalletactivationpolicycommitment",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-es256-verify-instruction",
+			"destination": "/onchain/challenge#createpasskeywalletes256verifyinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-inline-activate-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlineactivateinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-inline-es256-initialize-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlinees256initializeinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-inline-execute-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlineexecuteinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-inline-falcon512-initialize-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlinefalcon512initializeinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-create-passkey-wallet-inline-multi-origin-initialize-instruction",
+			"destination": "/onchain/inline-builders#createpasskeywalletinlinemultiorigininitializeinstruction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-encode-passkey-wallet-activation-action",
+			"destination": "/onchain/inline-builders#encodepasskeywalletactivationaction",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-encode-passkey-wallet-es256-authorization",
+			"destination": "/onchain/challenge#encodepasskeywalletes256authorization",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-encode-passkey-wallet-falcon512-authorization",
+			"destination": "/onchain/challenge#encodepasskeywalletfalcon512authorization",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-encode-passkey-wallet-falcon512-initialization",
+			"destination": "/onchain/inline-builders#encodepasskeywalletfalcon512initialization",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-get-passkey-wallet-account-size",
+			"destination": "/onchain/types#getpasskeywalletaccountsize",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-get-passkey-wallet-public-key-size",
+			"destination": "/onchain/types#getpasskeywalletpublickeysize",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-normalize-passkey-wallet-es256-signature",
+			"destination": "/onchain/challenge#normalizepasskeywalletes256signature",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/functions/portable-with-passkey-wallet-es256-instructions-sysvar",
+			"destination": "/onchain/challenge#withpasskeywalletes256instructionssysvar",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/multi-origin-initialization",
+			"destination": "/onchain/inline-builders#encodepasskeywalletmultiorigininitialization",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/preflight",
+			"destination": "/onchain/client-methods#read-only-preflight",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/request-assertion",
+			"destination": "/onchain/challenge#requestpasskeywalletassertioninput",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/software-signer-example",
+			"destination": "/onchain/create-client#connect-and-inspect",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/transport",
+			"destination": "/onchain/transaction-recovery#transport-cancellation-and-errors",
+			"permanent": true
+		},
+		{
+			"source": "/onchain/vault-seeds",
+			"destination": "/onchain/types#getpasskeywalletvaultseedswalletaddress",
+			"permanent": true
+		},
+		{
+			"source": "/playground-pq-execution",
+			"destination": "/post-quantum#execute",
+			"permanent": true
+		},
+		{
+			"source": "/playground-pq-grants",
+			"destination": "/post-quantum#create-grant",
+			"permanent": true
+		}
+	]
+}

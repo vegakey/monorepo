@@ -1,0 +1,30 @@
+# Load these through the ignored root .env, a secret manager or a private external file.
+# Project token for the existing vegakey project's development environment.
+RAILWAY_API_TOKEN=
+# Optional: verify the token belongs to this workspace.
+RAILWAY_WORKSPACE_ID=
+CLOUDFLARE_API_TOKEN=
+CLOUDFLARE_ZONE_ID=
+
+# Private hosting domain (for example dev.example.org) and Railway region.
+# The parent domain is the passkey RP; Account, Playground and Docs use it.
+VEGAKEY_DEVELOPMENT_DOMAIN=
+VEGAKEY_DEVELOPMENT_REGION=
+# Existing service-name prefix; retain it to avoid renaming running services.
+VEGAKEY_DEPLOY_SERVICE_PREFIX=
+# Overrides VEGAKEY_PLAYGROUND_ORIGIN when the same .env also serves local dev.
+VEGAKEY_DEPLOY_PLAYGROUND_ORIGIN=https://playground.vegakey.org
+
+# Preserve the existing ledger pins and data directory across redeploys.
+# These values belong in private settings, never in source or deployment reports.
+VEGAKEY_DEPLOY_PROGRAM_ADDRESS=
+VEGAKEY_DEPLOY_GENESIS_HASH=
+VEGAKEY_DEPLOY_SURFPOOL_DATA_DIR=
+# Only needed by the explicit fund-wallet command; HTTPS origin without /rpc.
+VEGAKEY_DEPLOY_SURFPOOL_ORIGIN=
+
+# Generate once and retain across deploys: openssl rand -hex 32
+BETTER_AUTH_SECRET=
+# Use a dedicated key and a sender on a verified Vegakey domain.
+RESEND_API_KEY=
+RESEND_FROM_EMAIL=

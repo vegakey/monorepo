@@ -1,0 +1,125 @@
+---
+title: Native authorities
+description: Enroll wallet or program PDA authorities and construct native scoped execution.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="native-solana-authorities" />
+<a id="planned-wallet-and-program-authorities" />
+<a id="native-wallet-and-program-authorities" />
+
+Use RPC methods from `@vegakey/sdk/passkey-wallet/client` and portable builders
+from `@vegakey/sdk/passkey-wallet`. Runtime marker `4` is separate from the signing
+algorithm enum. Root kind `18` enrolls an active record atomically.
+
+A wallet signs the exact outer transaction. A program PDA requires its controlling
+program's `invoke_signed` with validated seeds; an arbitrary off-curve address is
+insufficient. Only tags `23` and `24` accept CPI entry. The native authority is never
+forwarded to inner calls. See [wallet signing](/program-clients#external-wallet-integration)
+and [program CPI](/program-clients#program-pda-integration) for construction.
+
+## enrollNativeAuthority
+
+```ts
+interface PasskeyWalletClient {
+	enrollNativeAuthority(
+		input: PasskeyWalletNativeEnrollmentOptions,
+	): Promise<PasskeyWalletNativePermissionSnapshot & { readonly signature?: string }>;
+}
+
+export interface PasskeyWalletNativeEnrollmentOptions {
+	signer: Keypair;
+	authorityAddress: string;
+	policy: PasskeyWalletPermissionPolicyV3;
+	signal?: AbortSignal;
+}
+```
+
+Requires the signer record `Keypair`, exact `authorityAddress` and V3 policy. Returns a native permission snapshot with optional signature. Native marker 4 is separate from the cryptographic algorithm enum. Wallet execution requires the enrolled outer transaction signer; a program PDA must be signed by its controlling program through invoke_signed.
+
+## createNativePermissionGrant
+
+```ts
+interface PasskeyWalletClient {
+	createNativePermissionGrant(
+		input: PasskeyWalletNativeEnrollmentOptions,
+	): Promise<PasskeyWalletNativePermissionSnapshot & { readonly enrollmentSignature?: string }>;
+}
+```
+
+Requires a fresh signer record `Keypair`, enrolled `authorityAddress` and explicit policy. No credential, PRF material or separate possession activation is needed. Returns a native permission snapshot with optional enrollmentSignature. Runtime wallet signers and program PDA signers have different execution paths; see the native authority contract.
+
+## getNativePermissionGrant
+
+```ts
+interface PasskeyWalletClient {
+	getNativePermissionGrant(input: {
+		signerAddress: string;
+		signal?: AbortSignal;
+	}): Promise<PasskeyWalletNativePermissionSnapshot | null>;
+}
+```
+
+`signerAddress` selects the enrolled runtime authority record. Returns a native permission snapshot or `null` when absent, unrestricted or closed. The snapshot includes the immutable authority and `policy` state; RPC and validation failures reject.
+
+## listNativePermissionGrants
+
+```ts
+interface PasskeyWalletClient {
+	listNativePermissionGrants(
+		signal?: AbortSignal,
+	): Promise<readonly PasskeyWalletNativePermissionSnapshot[]>;
+}
+```
+
+Returns readonly native permission snapshots and omits closed policies. Complete RPC indexing is assumed. A returned grant does not supply the enrolled wallet private key or a program PDA signature.
+
+## encodePasskeyWalletEnrollNativeAuthorityAction
+
+```ts
+export function encodePasskeyWalletEnrollNativeAuthorityAction(
+	input: PasskeyWalletNativeAuthorityEnrollment,
+): Uint8Array;
+
+export interface PasskeyWalletNativeAuthorityEnrollment {
+	signerAddress: Uint8Array;
+	grantId: bigint;
+	authorityAddress: Uint8Array;
+	policy: PasskeyWalletPermissionPolicyV3;
+}
+```
+
+Requires nonzero distinct `signerAddress` and `authorityAddress`, `grantId` and explicit V3 policy. Addresses are raw 32-byte values. Encodes record address, grant ID, runtime marker 4, authority and length-prefixed policy. The enrollment grant ID must match the root nonce. Encoding alone grants no authority.
+
+## createPasskeyWalletNativeExecuteInstruction
+
+```ts
+export function createPasskeyWalletNativeExecuteInstruction(
+	input: PasskeyWalletNativeExecutionInput & { action: PasskeyWalletCpiAction },
+): PasskeyWalletInstruction;
+
+export interface PasskeyWalletNativeExecutionInput {
+	programAddress: Uint8Array;
+	walletAddress: Uint8Array;
+	signerAddress: Uint8Array;
+	policyAddress: Uint8Array;
+	controlAddress: Uint8Array;
+	vaultAddress: Uint8Array;
+	authorityAddress: Uint8Array;
+	sequence: bigint;
+	/** Unix deadline: now must be before both this deadline and the policy's own expiry. */
+	expiry: bigint;
+}
+```
+
+Requires deployment and wallet accounts, enrolled signer and authority, `policy`/control accounts, vault, current `policy` sequence, expiry and exact CPI action. The transaction or invoking program must make `authorityAddress` a runtime signer. Native expiry rejects equality with chain time; the `policy` must also be live. Only the vault may be synthesized as an inner CPI signer. Returns an instruction without signing or submitting.
+
+## createPasskeyWalletNativeBatchExecuteInstruction
+
+```ts
+export function createPasskeyWalletNativeBatchExecuteInstruction(
+	input: PasskeyWalletNativeExecutionInput & { action: PasskeyWalletBatchAction },
+): Promise<PasskeyWalletInstruction>;
+```
+
+Requires native execution accounts, sequence, exclusive expiry and a batch action. The controlling program supplies PDA signatures through invoke_signed. The complete batch is charged against `policy` constraints before its first CPI. Returns a Promise of an instruction without signing, RPC submission or synthetic native proof.

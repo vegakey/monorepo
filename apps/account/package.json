@@ -1,0 +1,32 @@
+{
+	"name": "@vegakey/account-app",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "just account-build",
+		"check": "just account-check",
+		"dev": "just account-dev",
+		"e2e": "just account-e2e",
+		"test": "just account-test",
+		"typecheck": "just account-typecheck"
+	},
+	"dependencies": {
+		"@vegakey/design-system": "workspace:*",
+		"@vegakey/react": "workspace:*",
+		"@vegakey/sdk": "workspace:*",
+		"@vegakey/widget": "workspace:*",
+		"@stylexjs/stylex": "^0.19.0",
+		"motion": "^12.42.2",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0"
+	},
+	"devDependencies": {
+		"@types/react": "^19.1.8",
+		"@types/react-dom": "^19.1.6",
+		"@vitejs/plugin-react": "^4.6.0",
+		"typescript": "^5.8.3",
+		"vite": "^7.0.2"
+	}
+}

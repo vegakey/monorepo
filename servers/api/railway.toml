@@ -1,0 +1,23 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "infra/development/docker/Api.Dockerfile"
+watchPatterns = [
+	"/bun.lock",
+	"/package.json",
+	"/justfile",
+	"/infra/development/docker/Api.Dockerfile*",
+	"/patches/**",
+	"/tsconfig*.json",
+	"/packages/sdk/**",
+	"/packages/design-system/**",
+	"/packages/runtime-config/**",
+	"/packages/server-runtime/**",
+	"/servers/api/**",
+]
+
+[deploy]
+preDeployCommand = ["just db-migrate-auth", "just auth-bootstrap-browser"]
+healthcheckPath = "/health/ready"
+healthcheckTimeout = 300
+restartPolicyType = "ALWAYS"
+drainingSeconds = 10

@@ -1,0 +1,30 @@
+[package]
+name = "vega-native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+license = "MIT"
+
+# Independent of the Solana program's dependencies and release profile.
+[workspace]
+
+[lib]
+name = "vega_native"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+fips204 = { version = "=0.4.6", default-features = false, features = ["ml-dsa-44"] }
+fn-dsa-kgen = "=0.4.0"
+fn-dsa-comm = "=0.4.0"
+getrandom = "=0.3.4"
+p256 = { version = "=0.13.2", default-features = false, features = ["arithmetic"] }
+sha3 = { version = "=0.10.8", default-features = false }
+zeroize = "=1.8.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+overflow-checks = true

@@ -1,0 +1,54 @@
+---
+title: login
+sidebarToc: false
+description: Create or reuse an agent key and import its passkey-approved public grant.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Create or reuse a software P-256 key on the agent's device, request approval and import the delivered public grant. Login does not activate the signer or spend.
+
+## Usage
+
+```sh
+vega agent login --agent claude
+```
+
+Compare the connection code and public key in the terminal with the account page. Review permissions and approve with your main passkey. Keep login running until it reports `imported`, then use [activate](/cli/activate).
+
+## Options
+
+| Option                   | Required or default                              | Description                                                                                                                                              |
+| ------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--agent <id>`           | Required unless `--key` is set                   | Supported agent ID selecting `~/.vegakey/agents/<id>.key.json`.                                                                                          |
+| `--key <path>`           | Default path above                               | Select an explicit key path. Relative paths resolve from the current directory.                                                                          |
+| `--name <name>`          | Agent display name, or `Agent` with only `--key` | Display name for a new key. An existing key retains its name and rejects a different explicit name.                                                      |
+| `--account-url <origin>` | `https://account.vegakey.org`                    | HTTPS or loopback HTTP origin, with no credentials, non-root path, query or fragment. Selects the account service, separately from RPC and proof origin. |
+| `--no-open`              | Absent                                           | Suppress browser launch while still waiting. Takes no value.                                                                                             |
+| `--timeout <seconds>`    | `900`                                            | Integer from 1 through 900. Cannot accompany `--no-wait`.                                                                                                |
+| `--no-wait`              | Absent                                           | Print a manual public request URL without device API contact or automatic import. Takes no value.                                                        |
+
+See [shared flags and parser rules](/cli-overview#shared-flags) for key selector precedence and accepted argument forms.
+
+Names need non-whitespace text, no ASCII control characters or DEL and at most 80 UTF-16 code units. They are unverified labels. Explicit key-path parents must already exist; default directories are created automatically. Login rejects `--rpc`, `--payer` and `--origin`.
+
+## Output and recovery
+
+Device login emits newline-delimited JSON events. `approval-required` includes `keyPath`, public `request`, `userCode`, `verificationUri`, `verificationUriComplete`, `expiresAt` and `next`. Success emits `imported` with `signerAddress`, `acknowledged` and `next`. An already imported key without pending delivery returns `already-imported`.
+
+```sh
+vega agent login --agent claude --no-open --timeout 300
+```
+
+Timeout, interruption and service errors retain the private `<key>.login.json`; rerun the same command to resume its pinned request. If `acknowledged` is false, the binding is saved; rerun to retry the same receipt. Ctrl-C stops local waiting. An unresolved journal requires [reconcile](/cli/reconcile) first.
+
+Terminal errors do not renew the request. Before requesting fresh access, follow the [terminal recovery table](/cli-login#output-and-recovery): preserve old files and inspect or revoke any authority that may have committed. The CLI does not separately display expiry stage, so `device_expired` alone is not proof that no grant exists. There is no same-key reset command.
+
+## Manual delivery
+
+```sh
+vega agent login --agent claude --no-wait --no-open
+```
+
+Open the emitted `accountUrl`, approve and download the public grant. Use [import](/cli/import) before activation. `--no-wait` cannot bypass a retained device login record. Private agent keys stay on the device; software proofs do not establish native passkey user verification.
+
+See [login and keys](/cli-login) for supported IDs and key storage.

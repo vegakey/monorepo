@@ -1,0 +1,16 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"allowImportingTsExtensions": true
+	},
+	"include": [
+		"apps/**/*",
+		"packages/**/*",
+		"ios/**/*",
+		"crates/**/*",
+		"servers/**/*",
+		"playwright.config.ts",
+		"vitest.config.ts"
+	],
+	"exclude": ["**/.next*/**", "**/node_modules/**"]
+}

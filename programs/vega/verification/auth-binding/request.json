@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../../src",
+    "crate_root": "auth_binding.rs",
+    "crate_name": "vega_auth_binding",
+    "edition": "2021",
+    "target": "x86_64-unknown-linux-gnu",
+    "source_files": [
+      "auth_binding.rs"
+    ]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": [
+      "challenge_header",
+      "native_key_matches",
+      "signer_action_matches"
+    ]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      {
+        "module": "Spec",
+        "path": "Spec.lean",
+        "role": "specification"
+      },
+      {
+        "module": "Encoding",
+        "path": "Encoding.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Codec",
+        "path": "Codec.lean",
+        "role": "proof"
+      },
+      {
+        "module": "ArrayRead",
+        "path": "ArrayRead.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Memory",
+        "path": "Memory.lean",
+        "role": "proof"
+      },
+      {
+        "module": "ByteLoad",
+        "path": "ByteLoad.lean",
+        "role": "proof"
+      },
+      {
+        "module": "CallerBytes",
+        "path": "CallerBytes.lean",
+        "role": "proof"
+      },
+      {
+        "module": "SharedInput",
+        "path": "SharedInput.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Client",
+        "path": "Client.lean",
+        "role": "proof"
+      },
+      {
+        "module": "HeaderEntry",
+        "path": "HeaderEntry.lean",
+        "role": "proof"
+      },
+      {
+        "module": "HeaderProof",
+        "path": "HeaderProof.lean",
+        "role": "proof"
+      },
+      {
+        "module": "NativeProof",
+        "path": "NativeProof.lean",
+        "role": "proof"
+      },
+      {
+        "module": "PrefixProof",
+        "path": "PrefixProof.lean",
+        "role": "proof"
+      },
+      {
+        "module": "PrefixEntry",
+        "path": "PrefixEntry.lean",
+        "role": "proof"
+      },
+      {
+        "module": "PrefixTotal",
+        "path": "PrefixTotal.lean",
+        "role": "proof"
+      },
+      {
+        "module": "Proof",
+        "path": "Proof.lean",
+        "role": "proof"
+      }
+    ]
+  }
+}

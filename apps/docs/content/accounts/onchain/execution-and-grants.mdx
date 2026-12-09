@@ -1,0 +1,222 @@
+---
+title: Execute and manage grants
+description: Execute with owner or grant authorization and create, read or revoke grants.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="start-with-owner-approvals-and-scoped-grants" />
+
+Import RPC types from `@vegakey/sdk/passkey-wallet/client`. Initialize and activate
+[the wallet](/onchain/client-methods) before execution or grant administration.
+`authority` always means `client.vaultAddress`. Build instructions using that vault.
+Retain the record keypair and credential across interrupted creation; reconcile
+[uncertain submissions](/onchain/transaction-recovery) before retrying.
+
+Signature grants require root enrollment and delegate possession activation.
+Native enrollment is active atomically. Both require an explicit V3 policy;
+[policy modes](/program-permissions#scoped-signature-permissions) have different financial limits.
+
+## execute
+
+```ts
+interface PasskeyWalletClient {
+	execute(input: PasskeyWalletExecuteOptions): Promise<string>;
+}
+
+export interface PasskeyWalletExecutionOptions {
+	/** Must equal this client's derived vault address. Instruction data must already use this authority. */
+	authority: string;
+	/** Exact additional Ed25519 signers required by the approved CPI metas, excluding the payer and vault. */
+	additionalSigners?: readonly Keypair[];
+	signal?: AbortSignal | undefined;
+}
+
+export type PasskeyWalletExecutionAuthorization =
+	| { kind: "owner" }
+	| {
+			kind: "grant";
+			proof:
+				| { kind: "signature"; signer: PasskeyWalletSignerConfiguration }
+				| {
+						kind: "native";
+						signerAddress: string;
+						authoritySigner: Keypair | PasskeyWalletNativeAuthoritySigner;
+				  };
+	  };
+
+export type PasskeyWalletExecuteOptions = PasskeyWalletExecutionOptions & {
+	instructions: readonly TransactionInstruction[];
+	authorization: PasskeyWalletExecutionAuthorization;
+};
+```
+
+`authority` must equal `client.vaultAddress`. The wallet must be activated. `authorization` selects owner, a `signature` grant credential, or a native grant signer. Grant execution requires an immutable scoped `policy` and never falls back to owner approval. `additionalSigners` supplies exact Ed25519 signers for approved root-batch metas, excluding payer and vault; scoped inner execution permits only the vault as signer. Returns the execution signature.
+
+## createGrant
+
+```ts
+interface PasskeyWalletClient {
+	createGrant(input: PasskeyWalletCreateGrantOptions): Promise<PasskeyWalletCreatedGrant>;
+}
+
+export interface PasskeyWalletScopedEnrollmentOptions {
+	signer: Keypair;
+	algorithm: PasskeyWalletAlgorithm;
+	publicKey: Uint8Array;
+	policy: PasskeyWalletPermissionPolicyV3;
+	signal?: AbortSignal;
+}
+
+export interface PasskeyWalletNativeEnrollmentOptions {
+	signer: Keypair;
+	authorityAddress: string;
+	policy: PasskeyWalletPermissionPolicyV3;
+	signal?: AbortSignal;
+}
+
+export type PasskeyWalletCreateGrantOptions =
+	| (PasskeyWalletScopedEnrollmentOptions & {
+			kind: "signature";
+			credential: PasskeyWalletSignerConfiguration;
+	  })
+	| (PasskeyWalletNativeEnrollmentOptions & { kind: "native" });
+```
+
+`kind` selects `signature` enrollment plus credential activation, or native enrollment with authorityAddress. Returns a `kind`-discriminated snapshot with optional `enrollmentSignature` and activationSignature. Native enrollment is active atomically and needs no separate activation signature. Use `permissions.fullExecution` for an intentionally financially uncapped grant.
+
+## getGrant
+
+```ts
+interface PasskeyWalletClient {
+	getGrant(input: {
+		signerAddress: string;
+		signal?: AbortSignal;
+	}): Promise<PasskeyWalletGrantSnapshot | null>;
+}
+```
+
+Returns a `kind`-discriminated `signature` or native snapshot, or `null` for absent, unrestricted or closed policies. Revoked policies remain snapshots with `executable` false until closed. RPC and validation failures reject rather than becoming absence.
+
+## listGrants
+
+```ts
+interface PasskeyWalletClient {
+	listGrants(signal?: AbortSignal): Promise<readonly PasskeyWalletGrantSnapshot[]>;
+}
+```
+
+Returns readonly `kind`-discriminated snapshots and omits closed policies. Discovery assumes complete RPC indexing and cannot reconstruct closed grant history.
+
+## revokeGrant
+
+```ts
+interface PasskeyWalletClient {
+	revokeGrant(input: { signerAddress: string; signal?: AbortSignal }): Promise<string | undefined>;
+}
+```
+
+`signerAddress` identifies the grant. Returns a confirmed `signature`, or `undefined` when no write is needed. This delegates to scoped signer revocation and does not close records or reclaim rent.
+
+## executeTransaction
+
+```ts
+interface PasskeyWalletClient {
+	executeTransaction(
+		input: PasskeyWalletExecutionOptions & { transaction: VersionedTransaction },
+	): Promise<string>;
+}
+```
+
+Requires vault authority and a supplied VersionedTransaction. The client resolves required address lookup tables from the configured RPC and rebuilds an approved wrapper rather than submitting the input transaction. Returns the execution signature. Shared root approval, account and additional-signer constraints apply.
+
+## getPermissionGrant
+
+```ts
+interface PasskeyWalletClient {
+	getPermissionGrant(input: {
+		signerAddress: string;
+		signal?: AbortSignal;
+	}): Promise<PasskeyWalletPermissionSnapshot | null>;
+}
+```
+
+Validates wallet, signer, `policy`, control and Clock from the snapshot. Returns `null` for absent, unrestricted or closed policies. Revoked tombstones remain discoverable. `executable` means common activation, epoch, time and counters permit an attempt; each call still must satisfy `mode` and asset budgets.
+
+## listPermissionGrants
+
+```ts
+interface PasskeyWalletClient {
+	listPermissionGrants(signal?: AbortSignal): Promise<readonly PasskeyWalletPermissionSnapshot[]>;
+}
+```
+
+Returns readonly snapshots, omitting native-authority grants and closed policies. Complete RPC indexing is assumed. Retain successful lifecycle events to preserve history after `policy` closure.
+
+## revokeScopedSigners
+
+```ts
+interface PasskeyWalletClient {
+	revokeScopedSigners(input: {
+		signerAddresses: readonly string[];
+		signal?: AbortSignal;
+	}): Promise<string | undefined>;
+}
+```
+
+`signerAddresses` are canonicalized and sorted for the wire contract. Returns a confirmed `signature`, or `undefined` if all selected signer/`policy` pairs are already revoked. Missing or closed policies reject. Revocation disables authority while leaving `policy` and signer accounts for separate closure.
+
+## revokeAllScoped
+
+```ts
+interface PasskeyWalletClient {
+	revokeAllScoped(signal?: AbortSignal): Promise<string>;
+}
+```
+
+Returns the confirmed signature. This invalidates grants enrolled under earlier scoped epochs.
+
+## closeInactivePolicies
+
+```ts
+interface PasskeyWalletClient {
+	closeInactivePolicies(input: {
+		signerAddresses: readonly string[];
+		refundAddress?: string;
+		signal?: AbortSignal;
+	}): Promise<string | undefined>;
+}
+```
+
+Accepts one to eight `signerAddresses` and optional `refundAddress`, defaulting to the payer. Refund must differ from protected permission accounts. Revocation, a stale scoped epoch or expiry permits closure; exhaustion alone does not. Signer records remain for separate `kind` 43 closure. Returns a confirmed `signature`, or `undefined` when no `policy` needs closure.
+
+## Policy wire and lifecycle
+
+| Kind / inline tag | Transition |
+| --- | --- |
+| `18` / `146` | Root enrolls the exact key identity or native authority, grant ID and canonical policy. Grant ID equals root nonce. |
+| `19` / `147` | Root revokes one to eight sorted signer/policy pairs. |
+| `20` / `148` | Root closes policies inactive through revocation, an older epoch or expiry; exhaustion alone is insufficient. |
+| `21` / `149` | Root advances scoped epoch, invalidating earlier enrollments. |
+| `43` / `171` | Root closes an eligible signer record after policy closure; prepared records can close without a policy. |
+| `22` | Permissionless expired-policy cleanup; no proof or inline form. |
+
+Policies occupy 1,536 bytes and use seeds `["vegakey-grant-v1", wallet, signer]`.
+The 64-byte control uses `["vegakey-grants-v1", wallet]`. Derive canonical bumps
+under the configured program. A policy stores scope, remaining counters, sequence
+and enrollment epoch. A nonzero signer policy pointer is immutable.
+
+Policy cleanup retains the signer record and pointer. Root inactive cleanup may
+refund its selected safe address; permissionless expiry cleanup refunds all policy
+lamports to the canonical vault without consuming nonce or policy sequence.
+Signer closure also refunds the vault and consumes the shared wallet nonce.
+Scoped record closure requires its canonical policy account to be closed, even
+when the record still has active status. A record without a policy cannot close
+while active. Neither operation restores spending authority.
+
+Lifecycle event kinds `13`–`16` carry grant ID, signer, policy, epoch, consumed
+wallet nonce, resulting sequence, policy hash and remaining counters. Kind `17`
+records an epoch change. `expiredGrantClosed` (kind `18`) carries the same 258-byte
+grant fields, enrollment epoch and observed unconsumed nonce; sequence is unchanged.
+`signerClosed` (kind `19`) carries wallet, consumed nonce, signer and refunded lamports.
+Validate emitter and finalized transaction success. Retain events for closed-policy
+history; RPC discovery assumes complete indexing and omits closed accounts.

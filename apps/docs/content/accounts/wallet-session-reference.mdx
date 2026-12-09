@@ -1,0 +1,369 @@
+---
+title: Wallet session reference
+description: Browser native wallet client options, methods, public state and durable recovery contracts.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Import `createVegakeyWalletSessionClient` from `@vegakey/sdk/wallet-session`.
+Start with [Connect](/typescript-sdk). This browser delegate requires a compatible
+deployment and authorizes wallet operations,
+not application identity.
+
+## Client options
+
+`createVegakeyWalletSessionClient(options: NativeWalletSessionOptions)` returns
+the methods below. Construction validates configuration and starts with
+`{ status: "disconnected", closed: false }`. It does not restore automatically.
+
+| Option | Required | Contract |
+| ------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scope: string` | Yes | Nonempty stable application/key slot. Use another slot for another account or grant. |
+| `name: string` | Yes | Nonempty delegate display name, at most 80 characters. It is not verified identity. |
+| `accountOrigin: string` | Yes | Canonical origin of the compatible account approval service, without a path or trailing slash. |
+| `origin: string` | Yes | Canonical immutable wallet assertion origin, usually the account portal. It must appear in the approved wallet's origin policy. It is independent of the requesting page's HTTP origin. |
+| `deployment?: WalletDeployment` | Alternative | Trusted profile from `@vegakey/sdk/deployments`; use instead of the three explicit deployment fields. |
+| `rpcUrl: string` | Explicit fields | RPC endpoint whose finalized genesis must match `genesisHash`. |
+| `genesisHash: string` | Explicit fields | Full canonical base58 genesis hash pinned to the approved deployment. |
+| `programAddress: string` | Explicit fields | Canonical base58 address of the compatible wallet program. |
+| `expectedAccountId?: string` | No | Reject delivery for a different account. |
+| `approval?: WalletSessionDeviceTransport` | No | Custom delivery transport. Defaults to `createWalletSessionDeviceTransport({ accountOrigin })`. |
+| `timeoutMs?: number` | No | Polling invocation limit, default `120000`, from `1` through `900000` milliseconds. Ending the wait preserves a resumable challenge. |
+| `store?: NativeWalletSessionStore<NativeWalletSessionRecord>` | No | Durable key, delivery and journal storage. Defaults to IndexedDB with Web Locks. |
+| `openPopup?: () => NativeWalletApprovalPopup` | No | Synchronous popup reservation hook. Returns `closed`, `navigate(url)` and `close()`. Defaults to opening a blank browser popup and restricting navigation to `accountOrigin`. |
+
+Endpoints require HTTPS except permitted loopback HTTP. The storage scope combines
+`origin`, `accountOrigin`, `scope`, `genesisHash` and `programAddress`. Reuse those
+values to recover the same delegate.
+
+### Trusted deployment profiles
+
+`defineWalletDeployment(input: WalletDeployment)` from `@vegakey/sdk/deployments`
+validates and freezes a copied profile containing `rpcUrl`, `genesisHash`,
+`programAddress` and `capabilities: WalletDeploymentCapabilities`. Each capability
+array is nonempty and has no duplicates:
+
+| Capability | Allowed declarations |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `policyVersions` | Declared supported policy encodings; include `3` for native browser requests. |
+| `algorithms` | `"es256"`, `"ml-dsa-44"`, `"falcon-512"`, `"winternitz"` |
+| `proofTransports` | `"inline"` |
+| `transactionVersions` | `0`, `1` |
+| `networks` | `"localnet"`, `"devnet"`, `"testnet"`, `"mainnet"` |
+
+Winternitz describes delegate capability; it is not a wallet-root algorithm.
+Native browser requests require declared policy format `3`, inline, transaction v1 and ES256
+support. Delivered bindings must also match the declared network and root
+algorithm. `assertWalletDeploymentSupports(profile, request)` checks these
+metadata declarations and throws `WalletDeploymentError` with
+`code: "UNSUPPORTED_DEPLOYMENT"` for a missing capability. Profiles come from
+trusted application configuration; they are not RPC attestations or a public
+deployment registry. Live genesis, program and policy verification still apply.
+`resolveWalletDeployment` resolves the profile-or-explicit-fields union and
+rejects contradictory configuration.
+
+### Exactly one fee payer
+
+The options union requires exactly one of these fields. Construction also checks
+that exactly one is present. A fee payer pays transaction fees and relevant rent;
+it cannot replace the delegate or expand the approved policy.
+
+| Option | Type and use |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `payer` | `Keypair` from `@solana/web3.js`. An explicit software fee payer. |
+| `sponsor` | `PasskeyWalletSponsor` from `@vegakey/sdk/passkey-wallet/client`: `address: string` and `signTransaction(transaction: Uint8Array, signal?: AbortSignal): Promise<Uint8Array>`. Browser integrations can use a host-authorized sponsorship proxy. |
+| `sponsorship` | `PasskeyWalletSponsorshipOptions` from `@vegakey/sdk/passkey-wallet/sponsorship`. Authenticated service configuration with required `url` and `authenticationKey` plus optional `signerKey`, `timeoutMs`, `maxResponseBytes`, `signal` and `fetch`. This configuration is server-only. |
+
+See [fee sponsorship](/fee-sponsorship) for the proxy contract. Do not place a
+sponsorship service authentication key in browser configuration.
+
+## Request a policy
+
+`authorize({ policy?, signal? })` accepts `PasskeyWalletPermissionPolicy` from
+`@vegakey/sdk/passkey-wallet`. Use `nativeWalletPermissions` for finite `NativeWalletRequestPolicy` requests.
+`validateNativeWalletRequestPolicy(policy)` validates and snapshots an existing
+request without granting authority.
+The supplied account service requires an expiry after the finalized chain
+time and within the next 30 days.
+
+| Policy field | Contract |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` | Literal `3`. |
+| `validFrom`, `validUntil` | `bigint` Unix seconds defining the validity window. |
+| `maxTransactions` | `bigint` transaction count. Although general policies can represent unlimited counts with `0n`, this native binding requires a count from `1n` through `18_446_744_073_709_551_614n`. |
+| `mode: "direct-transfers"` | Requires `nativeSol`, `tokens` and `recipients`. Native SOL can be denied, capped or unlimited. Tokens can be denied, restricted to exact mints or cover supported token programs. Recipients can be any owner or an explicit owner list. |
+| `mode: "trusted-programs"` | Requires `rules`, each with a 32-byte `program` and `instructionPrefix`. It restricts program calls but does not impose a financial cap. |
+
+Policies have no instruction-count field.
+The native client rejects delivered `full-execution` bindings. Use finite,
+scoped policies and the [policy builders](/program-permissions#build-a-scoped-policy)
+for canonical values. See [SDK enums](/sdk-enums) for the distinction between UI
+permission enums and enforceable policy builder inputs. UI enum values do not
+substitute for a native policy.
+
+The popup requires explicit acknowledgement for trusted-program access and
+uncapped transfers. The client pins the complete encoded policy to delivery. Omitting `policy` lets
+the person choose permissions in the popup. Approval requires a fresh assertion
+from the wallet's main passkey. The delegate is a non-extractable software P-256
+key; its later signatures do not establish another biometric ceremony.
+
+<a id="typed-sdk-request-and-result" />
+`authorize` returns `NativeWalletApprovalResult` with `accountId` and `binding`.
+The exact public types are listed under [state and bindings](#public-state-and-bindings).
+
+## Public methods
+
+Methods with `signal?` below accept an optional `AbortSignal`. `operations.get`
+has no signal input. Aborting local work cannot undo an approval or transaction
+already committed remotely.
+
+| Method | Input | Result and behavior |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authorize(input?)` | `{ policy?: PasskeyWalletPermissionPolicy; signal?: AbortSignal }` | `Promise<NativeWalletApprovalResult>`. Reserves a popup synchronously before key generation, storage or HTTP. Call directly from a user gesture. Saves validated delivery before acknowledgement. Does not activate. |
+| `restore(input?)` | `{ readOnly?: boolean; signal?: AbortSignal }` | `Promise<NativeWalletApprovalResult \| null>`. Resumes exact retained delivery or reads finalized authority for an approved binding. Returns `null` without a saved approval/request, or for unapproved retained delivery in read-only mode. Does not open a popup, create a grant or activate. |
+| `activate(input)` | `{ operationId: string; signal?: AbortSignal }` | `Promise<string \| undefined>`. Explicit possession proof and activation transaction. The returned signature can be absent when no transaction was needed. |
+| `execute(input)` | `{ operationId: string; instructions: readonly TransactionInstruction[]; signal?: AbortSignal }` | `Promise<string \| undefined>`. Executes an atomic instruction batch under current grant authority. Instructions use `@solana/web3.js`. Every call must satisfy the policy. |
+| `transfer(input)` | `{ operationId: string; recipient: string; lamports: bigint; signal?: AbortSignal }` | `Promise<string \| undefined>`. Executes a native SOL transfer from the approved vault. `recipient` is canonical base58. `lamports` must be positive and no greater than `2^64 - 1`. Use `transferToken` for an explicit checked token transfer or `execute` for permitted instructions. |
+| `reconcile(input?)` | `{ signal?: AbortSignal }` | `Promise<{ signature: string; outcome: "pending" \| "confirmed" \| "failed" } \| null>`. Reads finalized history for the retained signed transaction. Never signs, rebuilds or resends. Returns `null` without a retained journal. |
+| `cancelAuthorization(input?)` | `{ signal?: AbortSignal }` | `Promise<void>`. Cancels a retained awaiting request when safe; never revokes approved authority. See [cancel/restart](#cancel-or-restart-authorization). |
+| `restartAuthorization(input?)` | `{ policy?: PasskeyWalletPermissionPolicy; signal?: AbortSignal }` | `Promise<NativeWalletApprovalResult>`. Requires a fresh user gesture after safe terminal recovery. |
+| `operations.get(operationId)` | `operationId: string`; no signal input | `Promise<NativeWalletOperationHandle \| null>`. Recovers a retained handle without submitting. |
+| `getState()` | None | A structured clone of `NativeWalletSessionState`. |
+| `subscribe(listener)` | `() => void` | Returns `() => void` to unsubscribe. Does not invoke the listener immediately. Read `getState()` once when attaching a view. |
+| `disconnect()` | None | Clears the public view and aborts local work. Preserves durable key, binding and journal. Does not revoke. The client remains usable unless already closed. |
+| `close()` | None | Aborts local work, publishes disconnected state with `closed: true` and clears listeners. Preserves durable recovery. Create another client with the same configuration to restore. |
+
+Popup reservation can throw synchronously. Catch around the `authorize()` call
+itself as well as awaiting its returned promise.
+
+`restore({ readOnly: true })` never polls, acknowledges delivery or writes storage.
+For retained authorization without approval it returns `null` and publishes
+`pending` without a binding. An imported grant refreshes its chain snapshot while
+retaining lost-ack recovery. Explicit `restore()` resumes exact delivery.
+
+### Stable operations and recovery
+
+Choose one stable `operationId` per intended activation or execution. It must be
+nonempty, at most 128 characters and cannot be `__proto__`, `constructor` or
+`prototype`. Persist it with your application action rather than generating a
+replacement after a timeout.
+
+The client fingerprints the operation kind and exact instructions. Reusing an ID
+with different instructions rejects. A confirmed operation returns its saved
+signature; a failed operation rejects and requires review before a new ID.
+A slot retains up to 1,024 unique operation IDs cumulatively, including terminal
+operations. It does not evict old IDs; new actions reject when full. Plan a new
+scope/key and fresh root-approved grant before reaching capacity. Preserve the
+old slot for reconciliation and revoke its old grant when retiring it. Rotation
+is an integration responsibility, not automatic SDK behavior.
+
+The client durably stores exact signed transaction bytes before submission.
+An unresolved journal blocks another mutation. Call `reconcile()` until the
+outcome is known. A failed transaction requires review before another action.
+
+### Durable operation handles
+
+Prefer the additive `operations` namespace when rendering an action's lifecycle:
+
+```ts
+import type { createVegakeyWalletSessionClient } from "@vegakey/sdk/wallet-session";
+
+export async function sendOrderPayment(
+	wallet: ReturnType<typeof createVegakeyWalletSessionClient>,
+	orderId: string,
+	recipient: string,
+) {
+	// Persist this business ID with the order before starting the action.
+	const operationId = `order:${orderId}:payment`;
+	const operation = await wallet.operations.transfer({
+		operationId,
+		recipient,
+		lamports: 10_000_000n,
+	});
+	return operation.wait();
+}
+```
+
+`operations.activate`, `.execute` and `.transfer` accept the same inputs as their
+top-level equivalents and return `Promise<NativeWalletOperationHandle>`. The
+handle is available after durable operation preparation. Its `operationId` stays
+stable; `getState(): NativeWalletOperationState` returns
+`{ operationId, kind, stage, outcome, signature? }`.
+`kind` is `"activateSigner" | "execute"` (including transfers).
+`stage` is `"prepared" | "signed" | "confirmed" | "failed"`; `outcome` is
+`"pending" | "confirmed" | "failed"`.
+
+`wait({ signal?, timeoutMs?, pollIntervalMs? }?): Promise<NativeWalletOperationState>`
+polls exact chain history until
+terminal, abort or timeout. Defaults are a 60-second timeout and 1-second polling;
+maximums are 900000 and 60000 milliseconds respectively. It never signs or sends.
+Timeout throws `NativeWalletSessionError` with `code: "OPERATION_PENDING"`,
+`recoveryAction: "reconcile"`, `operationId` and `recoveryHandle`. Abort uses
+`OPERATION_WAIT_ABORTED`. Keep that handle for recovery.
+`reconcile({ signal? }?): Promise<NativeWalletOperationState>` makes one read of
+the same retained operation and can return pending without signing or resending.
+After reload, `operations.get(operationId: string): Promise<NativeWalletOperationHandle | null>`
+recovers its handle without a signal input or submission. Both reads keep
+an unresolved journal blocking later mutations. Never generate a new ID to bypass
+pending recovery. Existing top-level mutation return values remain unchanged.
+`OPERATION_REFRESH_UNAVAILABLE` preserves an already persisted confirmed/failed
+outcome when a later view refresh fails. Reconcile the same ID; its saved
+terminal result and signature remain idempotent.
+
+### Execute instructions
+
+Infer instruction inputs from the public client so they use its compatible
+web3.js v3 types:
+
+```ts
+import {
+  createVegakeyWalletSessionClient,
+  type NativeWalletOperationHandle,
+} from "@vegakey/sdk/wallet-session";
+
+type Wallet = ReturnType<typeof createVegakeyWalletSessionClient>;
+```
+
+{/* docs-example: examples/native-wallet.ts#executeApprovedInstructions */}
+
+```ts
+export function executeApprovedInstructions(
+	wallet: Wallet,
+	input: Parameters<Wallet["operations"]["execute"]>[0],
+): Promise<NativeWalletOperationHandle> {
+	return wallet.operations.execute(input);
+}
+```
+
+### Cancel or restart authorization
+
+`cancelAuthorization({ signal? }?): Promise<void>` stops the retained device request when the
+service can cancel it.
+`restartAuthorization({ policy?, signal? }?): Promise<NativeWalletApprovalResult>` starts another
+explicit approval and must be called directly from a user gesture. An expired
+awaiting request can be restarted. A committed approval must be restored or
+revoked; delivery expiry does not erase authority. Cancellation never revokes an
+approved on-chain grant or reverses a transaction. Keep committed delivery and
+signed journals recoverable. Use `state.authorization` and the error's
+`recoveryAction` to present the next action.
+
+### Token transfers and preflight
+
+`transferToken({ operationId, programAddress, mint, decimals, source, destination,
+amount, signal? })` returns `Promise<string | undefined>`. Supply a canonical SPL
+Token or Token-2022 program address, exact mint address, verified integer decimals
+from 0 through 255, existing source and destination token accounts and positive
+u64 `bigint` raw units. The source authority is the approved vault. The helper
+builds `TransferChecked` and validates finalized accounts and the applicable
+policy before execution. It does not create associated token accounts, guess
+metadata or fund accounts. Prepare required accounts explicitly. Token-2022
+extensions must satisfy the approved supported profile.
+
+`preflight({ instructions, signal? })` returns
+`Promise<PasskeyWalletPreflightAssessment>` for the retained binding. It performs
+finalized read-only checks without signing, simulation or broadcast. The result
+contains `allowed`, optional `reason` and `message`, `permission`, `observedSlot`
+and `chainTime`. An allowed assessment reserves no budget or authority; execution
+rechecks fresh state. A retained prepared or signed operation rejects preflight
+with `NativeWalletSessionError` code `NEEDS_RECONCILIATION` and the exact
+`operationId` and `recoveryHandle`. Reconcile that operation first; the check
+leaves its journal untouched. See [Transaction execution](/transaction-execution).
+
+## Public state and bindings
+
+`NativeWalletSessionState.status` is a string union, not an exported enum:
+
+| Status | Meaning |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"disconnected"` | Initial or cleared view, or no restored approval. This does not prove that no durable record exists. |
+| `"pending"` | Approved signer awaits activation, or read-only restore found retained authorization awaiting delivery. Check `binding`/`snapshot` before offering activation; without a binding, offer explicit `restore()`. Not a generic popup-loading status. |
+| `"active"` | The finalized observation permits an execution attempt. Each instruction must still satisfy the policy. |
+| `"expired"` | Observed policy deadline passed. An active view also expires using a timer based on observed chain time. |
+| `"revoked"` | The finalized signer or permission record is revoked. |
+| `"unavailable"` | Approved authority exists but is not executable, for example before its validity window or after a counter is exhausted. |
+
+| Other state field | Contract |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `operation?: NativeWalletOperationState` | Latest observed durable operation, without signed bytes or private material. |
+| `authorization?: { stage; recoveryAction }` | Approval recovery state: awaiting, committed or terminal with restore, restart or revoke guidance. |
+| `closed: boolean` | Whether this client has been closed. |
+| `accountId?: string` | Approval-service-confirmed identity context, never a credential. |
+| `vaultAddress?: string` | Finalized bound System-owned asset-holding/receive PDA. |
+| `walletStateAddress?: string` | Finalized bound program-owned root/nonce account. |
+| `binding?: NativeWalletGrantBinding` | Public delegate, wallet and policy binding. |
+| `snapshot?: PasskeyWalletPermissionSnapshot` | Finalized signer and permission state, policy/control addresses, epoch, chain time, observed slot, wallet nonce and `executable`. It is an observation, not approval for arbitrary instructions. |
+| `needsReconciliation?: boolean` | A retained signed journal was observed. It may be absent before restoration or after a failed mutation; absence alone does not prove there is no journal. |
+
+`NativeWalletApprovalResult` contains `accountId` and `binding`.
+`NativeWalletGrantBinding` contains `version: 1`, `name`, delegate `publicKey`,
+`signerAddress`, `policyAddress`, `policyBase64`, `policyHash` and `wallet`.
+The wallet contains its state `walletAddress`, vault `address`, `programAddress`,
+`genesisHash`, deployment `domain`, root `publicKey` and `algorithm`, `rpId`,
+`origins` and `network`. Private keys and device delivery credentials never appear
+in public state.
+
+`validateNativeWalletGrantBinding(binding)` returns a validated public binding.
+It checks canonical encoding, keys, origins, policy bytes/hash and derived policy
+address. It does not query the chain or establish possession. The client also
+checks its configured account, delegate and deployment pins and finalized state.
+
+## Device transport
+
+`createWalletSessionDeviceTransport({ accountOrigin, fetch? })` returns a
+`WalletSessionDeviceTransport`. `fetch` is an optional fetch-compatible callable.
+The default transport sends credential-free POST requests to
+`/api/v1/account/wallet/device/start`, `/poll`, `/ack` and `/cancel`, with redirects rejected,
+no caching and no referrer. Requests have a 15-second bound and responses a 64 KiB
+limit. The client separately bounds each polling invocation with `timeoutMs`.
+
+| Transport method | Contract |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start({ request, policyBase64?, signal })` | Returns `WalletSessionDeviceChallenge`. `request` contains `version: 1`, `name` and the delegate `publicKey`. |
+| `poll(challenge, signal)` | Returns `WalletSessionDevicePoll`: either `{ status: "pending", expiresAt, interval }` or `{ status: "confirmed", deliveryId, result }`. The result is the public binding with approval-service `wallet.accountId`. |
+| `cancel?(challenge, signal)` | Optional `Promise<void>` cancellation of the exact awaiting request. Committed approval remains recoverable. |
+| `acknowledge(challenge, deliveryId, signal)` | Returns `Promise<void>` after acknowledgement of the exact durable delivery. |
+
+A challenge contains `challengeId`, private `deviceCode`, public `userCode`,
+`verificationUri`, `verificationUriComplete`, `expiresAt` and polling `interval`
+in seconds. The complete URL is pinned to the account origin's
+`/agents#device=CODE`. Never put the private device code in URLs, logs or callbacks.
+Custom transports must preserve the same binding, cancellation and delivery
+semantics. The client validates returned challenges even for injected transports.
+
+## Durable storage
+
+`createNativeWalletSessionStore<T>({ databaseName? })` defaults to database
+`vegakey-native-wallet-sessions`. Its exported `NativeWalletSessionStore<T>`
+interface has `read(scope): Promise<T | null>`,
+`write(scope, value): Promise<void>` and
+`withLock<R>(scope, run: () => Promise<R>): Promise<R>`.
+
+For the client, `T` is `NativeWalletSessionRecord`: version, structured-cloned
+`CryptoKeyPair`, delegate public key, optional approval/challenge/requested policy,
+delivery ID, journal and operation history. `NativeWalletSessionJournal` extends
+the transaction intent with `operationId`. These records contain private material;
+they are not display caches or portable JSON bearer tokens.
+
+The default store requires IndexedDB and Web Locks. Writes use strict durability
+and resolve after transaction completion. Storage operations have 10-second
+bounds. A held cross-tab lock rejects instead of starting overlapping work.
+Custom storage must preserve non-extractable keys, durable writes and exclusive
+mutations. Storage failures stop the action. Clearing browser data can lose the
+delegate without revoking its on-chain authority.
+
+## Errors and ending access
+
+`NativeWalletSessionError` exposes `code: string`, `stage`,
+`operationId?: string`, `recoveryHandle?: NativeWalletOperationHandle` and
+`recoveryAction: "restore" | "restart" | "reconcile" | "review" | "revoke"`. Preserve these fields for recovery UI and handle unknown codes.
+`stage` is an operation stage or `"awaiting"`, `"committed"` or `"terminal"`.
+Configuration, browser and injected transport failures can still be ordinary
+errors. Do not branch on message text.
+`WalletSessionDeviceError` has `code: string`, optional `retryAfter` seconds and
+optional `stage: "awaiting" | "committed" | "terminal"`.
+Submitted transactions can surface `PasskeyWalletTransactionError` from
+`@vegakey/sdk/passkey-wallet/client` with `signature` and `outcome`. See
+[device errors](/errors#device-approval-delivery) and
+[transaction outcomes](/errors#solana-transactions) for exact recovery decisions.
+
+For root-approved revocation and policy cleanup, follow
+[Grant lifecycle](/grant-lifecycle#revoke-the-authority-you-issued).

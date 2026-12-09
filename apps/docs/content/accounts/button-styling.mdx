@@ -1,0 +1,105 @@
+---
+title: Style the account button
+description: Share launcher appearance with the account surface and its shell.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Pass an appearance object to `VegakeyAccountButton`; your app supplies its label
+and click handler. Reuse the object as the surface's `buttonStyle`.
+
+<a id="four-starting-points" />
+
+## Use one configuration for the button and surface
+
+```tsx
+import {
+    getVegakeyAccountRounding,
+    VegakeyAccountButton,
+    VegakeyAccountSurface,
+} from "@vegakey/widget";
+
+const buttonAppearance = {
+    radius: "md",
+    size: "md",
+    variant: "solid",
+    material: "flat",
+    theme: { ctaColor: "#0735b5", ctaForegroundColor: "#ffffff" },
+} as const;
+const rounding = getVegakeyAccountRounding(buttonAppearance);
+
+<VegakeyAccountButton
+    label="Sign in"
+    appearance={buttonAppearance}
+    onClick={openAccount}
+/>;
+
+// Inside the host's dialog:
+<div style={rounding.style}>
+    <VegakeyAccountSurface
+        emailAuth={adapter}
+        mode="sign-in"
+        buttonStyle={buttonAppearance}
+        onAuthenticated={completeSignIn}
+        onClose={closeAccount}
+    />
+</div>;
+```
+
+Use the [complete dialog example](/account-configuration#add-the-account-ui) for
+styles, dismissal and callback ownership. `getVegakeyAccountRounding()` supplies
+the shell's CSS properties; account shells cap their radius at 32px.
+
+<a id="glass-pill" />
+
+<a id="white-and-square" />
+
+<a id="blue-and-large" />
+
+## Appearance options
+
+| Option      | Values                                             | Prop                                                                  |
+| ----------- | -------------------------------------------------- | --------------------------------------------------------------------- |
+| Size        | `"xs"`, `"sm"`, `"md"`, `"lg"`                     | `appearance.size`                                                     |
+| Corners     | `"none"`, `"sm"`, `"md"`, `"lg"`, `"xl"`, `"pill"` | `appearance.radius`                                                   |
+| Text weight | `400`, `500`, `600`, `700`                         | `appearance.fontWeight`                                               |
+| Mark        | With mark, no mark or icon only                    | `showMark` and `iconOnly`                                             |
+| Material    | `"flat"` or `"glass"`                              | `appearance.material`                                                 |
+| CTA colors  | Background and foreground colors                   | `appearance.theme.ctaColor` and `appearance.theme.ctaForegroundColor` |
+
+Set `VegakeyAccountSurface.appearance` to `"light"` or `"dark"` separately from launcher styling.
+
+| Size   | Height | Label size | Mark size with a label |
+| ------ | ------ | ---------- | ---------------------- |
+| `"xs"` | 32px   | 14px       | 16px                   |
+| `"sm"` | 40px   | 15px       | 16px                   |
+| `"md"` | 48px   | 16px       | 24px                   |
+| `"lg"` | 64px   | 17px       | 24px                   |
+
+Icon-only marks default to 32px. `markSize` can override the mark size. Corners use the shared control rounding helper: `"none"` is square, `"pill"` is fully rounded and `"xl"` depends on control height. Use the helper instead of translating corner names into custom CSS values.
+
+## Icon only
+
+```tsx
+<VegakeyAccountButton
+    label="Sign in"
+    aria-label="Open sign in"
+    appearance={buttonAppearance}
+    showMark
+    iconOnly
+    onClick={openAccount}
+/>
+```
+
+Keep an accessible action name. Use `sm`, `md` or `lg` for a target of at least
+40 × 40 pixels. For glass styling, set `material: "glass"` and check contrast on
+your page background.
+
+## Keep the launcher tied to account state
+
+Pass `label` and `onClick` from your account state. While confirming an initial session, use `pending` with an accessible checking label. Keep a known action visible during background refreshes.
+
+```tsx
+<VegakeyAccountButton label="Sign in" pending aria-label="Checking account" />
+```
+
+The button does not authenticate, sign out or open a window by itself. `animateLabel` enables label transitions and follows reduced-motion preferences. See the [React reference](/react-reference) for every button prop, theme option and account-surface callback.

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../../src/permissions",
+    "crate_root": "policy_core.rs",
+    "crate_name": "vega_grant_policy_core",
+    "edition": "2021",
+    "target": "x86_64-unknown-linux-gnu",
+    "source_files": ["policy_core.rs"]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": ["trusted_records_canonical", "trusted_target_allowed", "recipients_canonical", "recipient_allowed", "token_rules_canonical", "token_rule_index"]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      { "module": "Spec", "path": "Spec.lean", "role": "specification" }
+    ]
+  }
+}

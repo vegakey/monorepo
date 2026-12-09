@@ -1,0 +1,729 @@
+---
+title: Authenticate with your backend
+description: Connect hosted passkey sign-in to first-party sessions and consume exact approvals with durable PostgreSQL state.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use this guide to sign a browser into your application through a compatible hosted
+Vegakey provider, protect a server route, and require an exact approval before
+recording a business action. The example records acceptance of terms version 3.
+Hosted identity supplies a subject, not a Solana address or wallet spending authority.
+
+The maintained [backend source](https://github.com/vegakey/monorepo/blob/HEAD/apps/docs/examples/hosted-backend.ts)
+and [browser source](https://github.com/vegakey/monorepo/blob/HEAD/apps/docs/examples/hosted-browser.ts)
+are a host-callable integration, with a PostgreSQL schema and a native
+`(Request) => Promise<Response>` route handler. You supply the HTTP server, HTML
+page, database connection and provider deployment described below. These files do
+not start a server or provision a hosted service when imported.
+
+## Provision the provider and application
+
+Obtain these values from the operator of a compatible hosted approval provider:
+
+| Value                  | Example configuration                       | Where it belongs                                              |
+| ---------------------- | ------------------------------------------- | ------------------------------------------------------------- |
+| Application ID         | `terms-app`                                 | Provider registration, browser and backend                    |
+| Application origin     | `https://app.example.test`                  | Exact registered `origins` entry and backend `appOrigin`      |
+| Account origin         | `https://account.example.test`              | Browser `accountOrigin` and backend `providerOrigin`          |
+| Return URI             | `https://app.example.test/vegakey/callback` | Exact registered `redirectUris` entry and browser `returnUri` |
+| Application credential | Operator-provisioned secret                 | Backend secret storage only                                   |
+
+The reference provider's registration is a `VegakeyApprovalApplication` supplied
+to `createVegakeyHostedApprovalRuntime`: `{ id, name, origins, redirectUris,
+secret }`, or an operator-owned `authenticateApp` implementation for rotated
+credentials. The application bridge sends the credential as a bearer token with
+`X-Vegakey-App-Id` and `X-Vegakey-App-Origin` over HTTPS. There is no application
+registration or credential-issuance method in the browser SDK. Ask the operator
+to provision this record; an OAuth client ID or a user cookie is not this credential.
+
+For a provider you operate, provision the dedicated account HTTPS origin, exact
+matching WebAuthn RP hostname, durable provider store, stable ES256 signing and
+verification keys with a key ID, application registrations and host ceremony UI.
+The [provider implementation reference](/hosted-reference#provider-implementation)
+describes the runtime contract. Registration and authentication must actually
+verify passkey ownership before creating identity sessions. Constructing the
+application bridge does not perform those ceremonies.
+
+If the deployment also uses the REST identity API, configure its
+`VegakeyAuthConfig.trustedOrigins` with the exact intended browser origins.
+That allowlist belongs to the REST authentication service. Hosted approvals
+separately validate application `origins` and exact `redirectUris`; neither an
+OAuth registration nor `trustedOrigins` registers a hosted approval application.
+Keep these registrations explicit when both services are deployed. See
+[API reference](/api-reference) for REST identity integration.
+
+## Create durable application storage
+
+Use `@vegakey/sdk/server` only in server code. The example imports protocol types
+and `createVegakeyApprovalServer` from that entrypoint, `Pool`/`PoolClient` types
+from `pg`, and randomness and constant-time comparison from `node:crypto`.
+In the workspace, `pg` is pinned to `8.22.0` and `@types/pg` to `8.20.3`.
+The SDK is a workspace artifact; see [installation](/installation) for package setup.
+
+Run this SQL once as a deployment migration against your application database.
+Use one database and bridge row for all replicas of this application. The provider
+uses its own durable authorization store.
+
+{/* docs-example: examples/hosted-backend.ts#backendSchema */}
+
+```ts
+export function backendSchema(): string {
+	return `
+CREATE TABLE hosted_bridge (
+  id integer PRIMARY KEY CHECK (id = 1), state jsonb NOT NULL
+);
+INSERT INTO hosted_bridge VALUES (1, '{"browsers":{},"flows":{}}');
+CREATE TABLE browser_sessions (
+  id text PRIMARY KEY, csrf text NOT NULL, expires_at timestamptz NOT NULL
+);
+CREATE TABLE app_users (
+  id uuid PRIMARY KEY, provider text NOT NULL, audience text NOT NULL,
+  subject text NOT NULL, UNIQUE(provider, audience, subject)
+);
+CREATE TABLE terms_intents (
+  user_id uuid PRIMARY KEY REFERENCES app_users(id),
+  create_key text NOT NULL UNIQUE, consume_key text NOT NULL UNIQUE,
+  expected jsonb NOT NULL, request jsonb, receipt jsonb, permit jsonb
+);
+CREATE TABLE terms_acceptances (
+  user_id uuid PRIMARY KEY REFERENCES app_users(id),
+  version integer NOT NULL, operation_id text NOT NULL UNIQUE
+);
+CREATE TABLE business_outbox (
+  operation_id text PRIMARY KEY, kind text NOT NULL, payload jsonb NOT NULL,
+  delivered_at timestamptz
+);
+`;
+}
+```
+
+The bridge store must serialize **all** its browser and flow state across
+processes, await the complete callback, and roll back if it rejects. A process-local
+mutex or a JSON read followed by a later write cannot provide that contract.
+This implementation takes a PostgreSQL row lock and keeps it while the callback
+awaits remote exchange, recovery or session notification:
+
+{/* docs-example: examples/hosted-backend.ts#inTransaction,createBridgeStore */}
+
+```ts
+export async function inTransaction<T>(
+	pool: Pool,
+	run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		const result = await run(client);
+		await client.query("COMMIT");
+		return result;
+	} catch (error) {
+		await client.query("ROLLBACK");
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+
+export function createBridgeStore(pool: Pool): VegakeyApprovalBridgeStore {
+	return {
+		transaction: (run) =>
+			inTransaction(pool, async (client) => {
+				const { rows } = await client.query<{ state: VegakeyApprovalBridgeState }>(
+					"SELECT state FROM hosted_bridge WHERE id = 1 FOR UPDATE",
+				);
+				if (!rows[0]) throw new Error("Run the backend migration first");
+				const state = rows[0].state;
+				// Keep the lock and connection until the asynchronous callback finishes.
+				const result = structuredClone(await run(state));
+				await client.query("UPDATE hosted_bridge SET state = $1::jsonb WHERE id = 1", [
+					JSON.stringify(state),
+				]);
+				return result;
+			}),
+	};
+}
+```
+
+The single row favors correctness for a small deployment. Calls can hold a database
+connection and the bridge lock across provider I/O; size the connection pool and
+provider timeouts accordingly. Use a shared durable database with backups, keep
+bridge tokens and PKCE verifiers private, and retain browser generation tombstones
+after logout. Do not prune the bridge row or recycle browser IDs while flows can
+still recover. The SDK retains local flow recovery state for up to 25 hours;
+provider committed results are recoverable for 24 hours after commit.
+
+## Resolve the cookie, establish identity, and protect routes
+
+The first-party cookie has two stages. `/api/bootstrap` creates a random,
+server-stored browser context with an eight-hour lifetime. It is available before
+sign-in and has no user identity. Its database ID becomes
+`context.session.id` for `bridge.handle(request, context)`.
+
+A completed hosted flow saves the provider session and bearer token inside the
+bridge's durable state. The browser receives the five public session fields;
+the provider token stays on the server. `/api/me` checks the online provider session
+through the bridge, validates its audience and expiry, and checks that the current
+bridge still owns that session. It then maps `(providerOrigin, appId, subject)` to
+an application user ID using a unique database constraint. Never accept a subject,
+user ID, session ID or `csrf: true` from browser JSON.
+
+Unsafe requests require both the exact `Origin` and a random `X-CSRF-Token`
+associated with the first-party cookie. Bootstrap uses exact-origin validation and
+a required custom header before returning that token. Keep these endpoints same
+origin and do not grant cross-origin CORS access. The bridge independently checks
+`X-Vegakey-Requested-With: vegakey-sdk`, the request URL, Origin and the host's
+validated CSRF flag. This SDK header alone is not the application's CSRF token.
+
+This is the complete server factory and its session validator. Copy it with the
+imports, schema and transaction helpers from the maintained source:
+
+{/* docs-example: examples/hosted-backend.ts#BackendOptions,publicSession,createHostedBackend */}
+
+```ts
+export interface BackendOptions {
+	pool: Pool;
+	appId: string;
+	appOrigin: string;
+	providerOrigin: string;
+	credential: string;
+}
+
+function publicSession(value: unknown, audience: string): VegakeyApprovalSession {
+	const s = value as Partial<VegakeyApprovalSession> | null;
+	if (
+		!s ||
+		typeof s.id !== "string" ||
+		!s.id ||
+		typeof s.subject !== "string" ||
+		!s.subject ||
+		s.audience !== audience ||
+		!Number.isSafeInteger(s.createdAt) ||
+		!Number.isSafeInteger(s.expiresAt) ||
+		s.createdAt! > Date.now() ||
+		s.expiresAt! <= Date.now() ||
+		s.expiresAt! <= s.createdAt!
+	) {
+		throw new VegakeyApprovalTransportError("SESSION_EXPIRED", 401);
+	}
+	return {
+		id: s.id,
+		subject: s.subject,
+		audience,
+		createdAt: s.createdAt!,
+		expiresAt: s.expiresAt!,
+	};
+}
+
+export function createHostedBackend(options: BackendOptions) {
+	const { pool, appId, appOrigin, providerOrigin } = options;
+	if (new URL(appOrigin).origin !== appOrigin || !appOrigin.startsWith("https://")) {
+		throw new TypeError("Use an exact HTTPS application origin");
+	}
+	const store = createBridgeStore(pool);
+	const bridge = createVegakeyApprovalServer({ ...options, store });
+	const cookieName = "__Host-app_browser";
+	const json = (value: unknown, status = 200) =>
+		Response.json(value, {
+			status,
+			headers: { "Cache-Control": "no-store" },
+		});
+	const deny = (code: string, status: number): never => {
+		throw new VegakeyApprovalTransportError(code, status);
+	};
+	function cookie(request: Request): string | undefined {
+		const matches = (request.headers.get("Cookie") ?? "")
+			.split(";")
+			.map((part) => part.trim())
+			.filter((part) => part.startsWith(`${cookieName}=`));
+		if (matches.length !== 1) return undefined;
+		const id = matches[0]!.slice(cookieName.length + 1);
+		return /^[A-Za-z0-9_-]{43}$/.test(id) ? id : undefined;
+	}
+	async function browser(request: Request) {
+		const id = cookie(request);
+		if (!id) return deny("SESSION_EXPIRED", 401);
+		const { rows } = await pool.query<{ id: string; csrf: string }>(
+			"SELECT id, csrf FROM browser_sessions WHERE id = $1 AND expires_at > now()",
+			[id],
+		);
+		return rows[0] ?? deny("SESSION_EXPIRED", 401);
+	}
+	function sameOrigin(request: Request) {
+		if (request.headers.get("Origin") !== appOrigin) deny("ORIGIN_MISMATCH", 403);
+	}
+	function csrf(request: Request, expected: string) {
+		sameOrigin(request);
+		const actual = Buffer.from(request.headers.get("X-CSRF-Token") ?? "");
+		const wanted = Buffer.from(expected);
+		if (actual.length !== wanted.length || !timingSafeEqual(actual, wanted)) {
+			deny("ORIGIN_MISMATCH", 403);
+		}
+	}
+	async function identity(context: { session: { id: string }; csrf: boolean }) {
+		// Online provider check through the authenticated server-held bridge token.
+		const response = await bridge.handle(
+			new Request(`${appOrigin}/api/vegakey/session`, {
+				headers: { "X-Vegakey-Requested-With": "vegakey-sdk" },
+			}),
+			context,
+		);
+		if (!response.ok) deny("SESSION_EXPIRED", 401);
+		const session = publicSession(await response.json(), appId);
+		await store.transaction((state) => {
+			const current = state.browsers[context.session.id];
+			// A delayed online response must not restore an identity cleared by logout.
+			const saved = publicSession(current?.session, appId);
+			if (!current?.token || saved.id !== session.id || saved.subject !== session.subject) {
+				deny("SESSION_EXPIRED", 401);
+			}
+		});
+		const { rows } = await pool.query<{ id: string }>(
+			`
+      INSERT INTO app_users(id, provider, audience, subject) VALUES ($1, $2, $3, $4)
+      ON CONFLICT(provider, audience, subject) DO UPDATE SET subject = EXCLUDED.subject
+      RETURNING id`,
+			[randomUUID(), providerOrigin, appId, session.subject],
+		);
+		return { userId: rows[0]!.id, subject: session.subject };
+	}
+	type Intent = {
+		expected: VegakeyApprovalExpected;
+		create_key: string;
+		consume_key: string;
+		request: VegakeyApprovalRequest | null;
+		receipt: VegakeyApprovalReceipt | null;
+	};
+	async function createTerms(userId: string, subject: string) {
+		// Commit exact content and stable keys BEFORE contacting the remote authority.
+		const expected: VegakeyApprovalExpected = {
+			subject,
+			message: "Accept terms version 3",
+			purpose: "Accept terms",
+		};
+		await pool.query(
+			`INSERT INTO terms_intents(user_id, create_key, consume_key, expected)
+      VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT(user_id) DO NOTHING`,
+			[userId, randomUUID(), randomUUID(), JSON.stringify(expected)],
+		);
+		await inTransaction(pool, async (client) => {
+			const { rows } = await client.query<Intent>(
+				"SELECT * FROM terms_intents WHERE user_id = $1 FOR UPDATE",
+				[userId],
+			);
+			const intent = rows[0]!;
+			if (!intent.request) return;
+			const view = await bridge.requests.get({ requestId: intent.request.id, subject });
+			// Only authoritative terminal failures permit a new immutable attempt.
+			// A consumed request retains its old keys even after the request's deadline.
+			if (["expired", "denied", "canceled"].includes(view.status)) {
+				await client.query(
+					`UPDATE terms_intents SET create_key = $2, consume_key = $3,
+          request = NULL, receipt = NULL, permit = NULL WHERE user_id = $1`,
+					[userId, randomUUID(), randomUUID()],
+				);
+			}
+		});
+		return inTransaction(pool, async (client) => {
+			const { rows } = await client.query<Intent>(
+				"SELECT * FROM terms_intents WHERE user_id = $1 FOR UPDATE",
+				[userId],
+			);
+			const intent = rows[0]!;
+			if (!intent.request) {
+				const request = await bridge.requests.createMessage({
+					subject: intent.expected.subject,
+					message: intent.expected.message!,
+					purpose: intent.expected.purpose!,
+					idempotencyKey: intent.create_key,
+				});
+				await client.query("UPDATE terms_intents SET request = $2::jsonb WHERE user_id = $1", [
+					userId,
+					JSON.stringify(request),
+				]);
+				return request;
+			}
+			return intent.request;
+		});
+	}
+	async function consumeTerms(userId: string, subject: string) {
+		// Save the exact authority receipt before consume, to recover an unknown outcome.
+		await inTransaction(pool, async (client) => {
+			const { rows } = await client.query<Intent>(
+				"SELECT * FROM terms_intents WHERE user_id = $1 FOR UPDATE",
+				[userId],
+			);
+			const intent = rows[0];
+			if (!intent?.request || intent.expected.subject !== subject) return deny("NOT_FOUND", 404);
+			if (!intent.receipt) {
+				const view = await bridge.requests.get({ requestId: intent.request.id, subject });
+				if (!view.receipt) deny("APPROVAL_REQUIRED", 409);
+				await client.query("UPDATE terms_intents SET receipt = $2::jsonb WHERE user_id = $1", [
+					userId,
+					JSON.stringify(view.receipt),
+				]);
+			}
+		});
+		return inTransaction(pool, async (client) => {
+			const { rows } = await client.query<Intent>(
+				"SELECT * FROM terms_intents WHERE user_id = $1 FOR UPDATE",
+				[userId],
+			);
+			const intent = rows[0]!;
+			const permit = await bridge.approvals.consume({
+				requestId: intent.request!.id,
+				receipt: intent.receipt!,
+				expected: intent.expected,
+				idempotencyKey: intent.consume_key,
+			});
+			await client.query(
+				`INSERT INTO business_outbox(operation_id, kind, payload)
+        VALUES ($1, 'terms.accepted', $2::jsonb) ON CONFLICT(operation_id) DO NOTHING`,
+				[permit.operationId, JSON.stringify({ userId, version: 3 })],
+			);
+			await client.query(
+				`INSERT INTO terms_acceptances(user_id, version, operation_id)
+        VALUES ($1, 3, $2) ON CONFLICT(user_id) DO NOTHING`,
+				[userId, permit.operationId],
+			);
+			await client.query("UPDATE terms_intents SET permit = $2::jsonb WHERE user_id = $1", [
+				userId,
+				JSON.stringify(permit),
+			]);
+			return permit;
+		});
+	}
+	return async function handle(request: Request): Promise<Response> {
+		try {
+			const url = new URL(request.url);
+			if (url.origin !== appOrigin) return json({ code: "ORIGIN_MISMATCH" }, 403);
+			if (url.pathname === "/api/bootstrap" && request.method === "POST") {
+				sameOrigin(request);
+				if (request.headers.get("X-App-Requested-With") !== "app") deny("ORIGIN_MISMATCH", 403);
+				// Do not enable cross-origin CORS for this endpoint or the bridge.
+				const existing = await browser(request).catch((error: unknown) => {
+					if (error instanceof VegakeyApprovalTransportError && error.status === 401) return null;
+					throw error;
+				});
+				if (existing) return json({ csrfToken: existing.csrf });
+				const id = randomBytes(32).toString("base64url");
+				const csrfToken = randomBytes(32).toString("base64url");
+				await pool.query(
+					`INSERT INTO browser_sessions VALUES ($1, $2, now() + interval '8 hours')`,
+					[id, csrfToken],
+				);
+				const response = json({ csrfToken });
+				response.headers.set(
+					"Set-Cookie",
+					`${cookieName}=${id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800`,
+				);
+				return response;
+			}
+			const session = await browser(request);
+			const unsafe = !["GET", "HEAD", "OPTIONS"].includes(request.method);
+			if (unsafe) csrf(request, session.csrf);
+			const context = { session: { id: session.id }, csrf: unsafe };
+			if (url.pathname.startsWith("/api/vegakey/")) return bridge.handle(request, context);
+			if (url.pathname === "/api/logout" && request.method === "POST") {
+				// Local ownership is cleared even when the remote sign-out response is lost.
+				const result = await bridge.handle(
+					new Request(`${appOrigin}/api/vegakey/sign-out`, {
+						method: "POST",
+						headers: { Origin: appOrigin, "X-Vegakey-Requested-With": "vegakey-sdk" },
+						body: "{}",
+					}),
+					context,
+				);
+				await pool.query("DELETE FROM browser_sessions WHERE id = $1", [session.id]);
+				const response = json({ remoteRevoked: result.ok });
+				response.headers.set(
+					"Set-Cookie",
+					`${cookieName}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,
+				);
+				return response;
+			}
+			if (url.pathname === "/api/me" && request.method === "GET")
+				return json(await identity(context));
+			if (url.pathname === "/api/terms/request" && request.method === "POST") {
+				const user = await identity(context);
+				return json(await createTerms(user.userId, user.subject));
+			}
+			if (url.pathname === "/api/terms/consume" && request.method === "POST") {
+				const user = await identity(context);
+				return json(await consumeTerms(user.userId, user.subject));
+			}
+			return json({ code: "NOT_FOUND" }, 404);
+		} catch (error) {
+			return json(
+				{ code: error instanceof VegakeyApprovalTransportError ? error.code : "OUTCOME_UNKNOWN" },
+				error instanceof VegakeyApprovalTransportError ? error.status : 503,
+			);
+		}
+	};
+}
+```
+
+Instantiate `createHostedBackend` once per server process with a real `pg.Pool`,
+the provisioned values and a backend-only credential. Run `pool.query(backendSchema())`
+as the initial migration before serving traffic; use your migration system for
+subsequent deployments. Mount the returned handler on `/api/bootstrap`,
+`/api/vegakey/*`, `/api/me`, `/api/terms/request`, `/api/terms/consume` and
+`/api/logout`. Forward the original native `Request` and return its `Response`,
+including `Set-Cookie` and `Cache-Control` headers. Configure the server's public
+request URL from trusted deployment settings so it matches `appOrigin`.
+Serve the application HTML on `/vegakey/callback` as well as its ordinary page.
+
+The optional bridge `onSession(session, context)` hook runs after the provider
+subject is durably saved, while bridge ownership is serialized. This example
+instead resolves and maps identity on protected requests, so it can check provider
+expiry and revocation online. If you add that hook, validate the unknown session
+value and audience, make writes idempotent, and never reenter the bridge or its
+store from the callback: the store lock is already held. A separate application
+identity cache must also handle logout and expiry.
+
+## Connect browser actions
+
+Render buttons for sign-in, prepare terms, approve terms, finish/retry acceptance,
+and sign-out, plus a status element. Pass those actual elements and the registered
+public configuration to `attachHostedBrowser` once after the DOM is ready. Import
+only this browser module in your frontend bundle.
+
+{/* docs-example: examples/hosted-browser.ts */}
+
+```ts
+import { createVegakeyAccounts, createHostedTransport } from "@vegakey/sdk/hosted";
+
+export async function attachHostedBrowser(
+	deployment: {
+		appId: string;
+		accountOrigin: string;
+		appOrigin: string;
+		presentation: "popup" | "redirect";
+	},
+	ui: {
+		signIn: HTMLButtonElement;
+		prepare: HTMLButtonElement;
+		approve: HTMLButtonElement;
+		finish: HTMLButtonElement;
+		signOut: HTMLButtonElement;
+		status: HTMLElement;
+	},
+) {
+	const boot = await fetch("/api/bootstrap", {
+		method: "POST",
+		credentials: "same-origin",
+		headers: { "X-App-Requested-With": "app" },
+	});
+	if (!boot.ok) throw new Error("Browser session could not be created");
+	const { csrfToken } = (await boot.json()) as { csrfToken: string };
+	const csrfFetch: typeof fetch = (input, init) => {
+		const headers = new Headers(init?.headers);
+		if (!["GET", "HEAD"].includes(init?.method ?? "GET")) headers.set("X-CSRF-Token", csrfToken);
+		return fetch(input, { ...init, headers, credentials: "same-origin" });
+	};
+	const options = {
+		appId: deployment.appId,
+		accountOrigin: deployment.accountOrigin,
+		backendUrl: "/api/vegakey",
+		presentation: deployment.presentation,
+		returnUri: `${deployment.appOrigin}/vegakey/callback`,
+	};
+	const accounts = createVegakeyAccounts({
+		...options,
+		transport: createHostedTransport({ ...options, fetch: csrfFetch }),
+	});
+	const lifecycle = new AbortController();
+	let active = true;
+	let epoch = 0;
+	let signingOut = false;
+	const live = (at: number) => active && at === epoch;
+	const dispose = () => {
+		active = false;
+		epoch++;
+		lifecycle.abort();
+		accounts.close();
+	};
+	async function post(path: string) {
+		const response = await csrfFetch(path, { method: "POST", signal: lifecycle.signal });
+		if (!response.ok)
+			throw new Error(`Request failed (${response.status}); retry or sign in again`);
+		return response.json();
+	}
+	const showError = (at: number) => (error: unknown) => {
+		if (live(at)) ui.status.textContent = error instanceof Error ? error.message : "Request failed";
+	};
+	let requestId: string | undefined;
+	ui.approve.disabled = true;
+	// Run this on the ordinary page AND /vegakey/callback before accepting clicks.
+	try {
+		const restored = await accounts.restore();
+		ui.status.textContent = restored ? `Signed in as ${restored.subject}` : "Sign in to continue";
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+	ui.signIn.addEventListener(
+		"click",
+		() => {
+			if (signingOut) return;
+			const at = epoch;
+			// No await before this call: popup creation needs the click's activation.
+			void accounts
+				.signIn()
+				.then((result) => {
+					if (live(at) && !("status" in result))
+						ui.status.textContent = `Signed in as ${result.subject}`;
+				})
+				.catch(showError(at));
+		},
+		{ signal: lifecycle.signal },
+	);
+	ui.prepare.addEventListener(
+		"click",
+		() => {
+			if (signingOut) return;
+			const at = epoch;
+			void post("/api/terms/request")
+				.then((request: { id: string }) => {
+					if (!live(at)) return;
+					requestId = request.id;
+					ui.approve.disabled = false;
+					ui.status.textContent = "Ready to approve terms version 3";
+				})
+				.catch(showError(at));
+		},
+		{ signal: lifecycle.signal },
+	);
+	ui.approve.addEventListener(
+		"click",
+		() => {
+			if (signingOut || !requestId) return;
+			const at = epoch;
+			void accounts.messages
+				.sign({ requestId })
+				.then(async (result) => {
+					if (!live(at) || "status" in result) return;
+					await post("/api/terms/consume");
+					if (live(at)) ui.status.textContent = "Terms accepted";
+				})
+				.catch(showError(at));
+		},
+		{ signal: lifecycle.signal },
+	);
+	// Also usable after redirect restoration or a lost consume response.
+	ui.finish.addEventListener(
+		"click",
+		() => {
+			if (signingOut) return;
+			const at = epoch;
+			void post("/api/terms/consume")
+				.then(() => {
+					if (live(at)) ui.status.textContent = "Terms accepted";
+				})
+				.catch(showError(at));
+		},
+		{ signal: lifecycle.signal },
+	);
+	ui.signOut.addEventListener(
+		"click",
+		() => {
+			if (signingOut) return;
+			signingOut = true;
+			const at = ++epoch;
+			requestId = undefined;
+			ui.approve.disabled = true;
+			ui.signIn.disabled = true;
+			accounts.close();
+			void post("/api/logout")
+				.then((result: { remoteRevoked: boolean }) => {
+					if (!live(at)) return;
+					ui.status.textContent = result.remoteRevoked
+						? "Signed out"
+						: "Signed out locally; remote revocation unconfirmed";
+					// The browser cookie and CSRF token were retired. Bootstrap again on reload.
+				})
+				.catch(showError(at));
+		},
+		{ signal: lifecycle.signal },
+	);
+	return dispose;
+}
+```
+
+The sign-in call opens the popup directly in the click handler. Preparing the
+immutable request is a separate button action, so approval can also open directly
+from a user gesture. The server chooses the message and purpose; the browser only
+receives the resulting request ID. Choosing redirect presentation returns
+`{ status: "redirecting", operationId }`; the page served at the registered return
+URI must initialize this client and call `restore()` to finish exchange or recovery.
+The finish button then consumes the server-stored receipt. A callback does not
+need to trust a receipt or subject from URL parameters.
+
+The browser receipt returned by `messages.sign` confirms the ceremony completed.
+The backend loads the authoritative receipt with `requests.get`, persists its
+exact content as JSON, and consumes it using stored expectations and its stored
+idempotency key. For structured actions, use `requests.createApproval({ subject,
+action, idempotencyKey })` on the server, `accounts.approvals.request({ requestId })`
+in the browser, and the stored exact action in `expected` during consumption.
+The provider must register the action schema. See
+[owner approvals and grants](/owner-approvals-and-grants) for those fields.
+
+## Recovery, expiry, and business effects
+
+`approvals.consume` checks the receipt and live request/session/credential state.
+Repeating the same request, receipt, expectations and consume key returns the same
+permit after a successful consumption. Changing any of those inputs conflicts.
+A lost response can therefore be retried with the saved values. Do not replace
+the key or create another approval merely because the response was lost.
+Offline receipt verification checks proof and content; it cannot establish current
+revocation or consumption authority.
+
+The example locks the application intent while consuming, then commits the
+permit, local terms acceptance and outbox insertion in one database transaction.
+The outbox primary key is `permit.operationId`. If the provider commits but that
+local transaction rolls back, retrying recovers the same permit and records the
+local work. Concurrent consume requests serialize on the same intent and reuse
+the same operation ID. The request's expiry does not prevent recovery of a permit
+that was already consumed with exactly the same input.
+
+Receipt consumption does **not** make external business effects exactly once.
+An outbox worker must claim rows durably, retry failed delivery, and pass
+`operationId` as the destination's idempotency key when supported. A crash after
+external delivery but before setting `delivered_at` can cause another delivery;
+the destination needs deduplication or an explicit reconciliation strategy. The
+example records acceptance locally; it does not start an outbox worker.
+
+If an unconsumed approval expires, or the provider reports it denied or canceled,
+preparing again starts a new immutable attempt with freshly persisted keys. It
+only does so after reading that terminal status from the authority. An unknown
+outcome or a consumed status retains the existing intent for recovery.
+
+Every protected request requires both a live first-party browser context and a
+live provider session. The earliest expiry wins; cookie reads do not renew the
+eight-hour deadline. When the cookie expires, reload to bootstrap a new context;
+when only the provider session expires, sign in again in the existing context. The
+application user mapping survives, so a user who signs in as the same verified
+subject can recover their existing intent. A previously authorized request can
+finish while another tab logs out; business authorization and logout are not a
+distributed transaction.
+
+`/api/logout` invokes bridge sign-out, retires the first-party cookie and CSRF
+token, and deletes the browser-session row. Bridge sign-out increments ownership
+generation before asking the provider to revoke its token, suppressing late
+identity restoration from old flows. The browser closes its client and requires
+fresh bootstrap on reload. If `remoteRevoked` is false, local access has ended but
+provider revocation is unconfirmed. Resolve that operationally with the provider;
+this sample does not retain a revocation retry job for the retired browser binding.
+Do not describe it as confirmed global logout. Preserve the bridge tombstone.
+
+## Verify your deployment
+
+Test sign-in and `/api/me`, then prepare, approve and finish a terms request. Confirm
+the database contains one acceptance and one outbox row. Submit finish concurrently
+and retry after interrupting the provider response and the local database commit;
+the final operation ID and row counts should remain stable. Test callback reload,
+wrong return URI, expired cookie, expired provider session, incorrect CSRF token,
+logout in another tab and a delayed old exchange. Keep provider and database
+failures visible as unknown outcomes until authoritative recovery resolves them.
+
+For exact method and transport contracts, continue with the
+[hosted SDK reference](/hosted-reference#application-server-bridge).

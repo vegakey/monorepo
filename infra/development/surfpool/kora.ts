@@ -1,0 +1,266 @@
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
+import { constants } from "node:fs";
+import { chmod, mkdir, open, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { encode58, koraConfig, KORA_IMAGE, KORA_VERSION, type SponsorPolicy } from "./kora-policy";
+
+type Rpc = (method: string, params?: unknown[]) => Promise<unknown>;
+export const SPONSOR_TARGET_LAMPORTS = 1_000_000_000_000;
+export const SPONSOR_REFILL_LAMPORTS = 100_000_000_000;
+
+// Startup only. Signing requests never replenish this persistent test payer.
+export async function fundKoraSigner(rpc: Rpc, address: string, signal?: AbortSignal) {
+	const balance = async () => {
+		signal?.throwIfAborted();
+		const result = (await rpc("getBalance", [address, { commitment: "confirmed" }])) as {
+			value: number;
+		};
+		if (!Number.isSafeInteger(result.value) || result.value < 0)
+			throw new Error("Invalid Surfpool sponsor balance");
+		return result.value;
+	};
+	const current = await balance();
+	if (current >= SPONSOR_REFILL_LAMPORTS) return;
+	// Private Surfpool RPC only, without the public gateway's 10 SOL limit.
+	await rpc("requestAirdrop", [address, SPONSOR_TARGET_LAMPORTS - current]);
+	const deadline = Date.now() + 10_000;
+	while ((await balance()) < SPONSOR_TARGET_LAMPORTS) {
+		if (Date.now() >= deadline) throw new Error("Surfpool sponsor airdrop timed out");
+		await Bun.sleep(100);
+	}
+}
+
+export async function loadLocalSigner(
+	directory: string,
+	filename: "kora-signer.json" | "usdc-mint-authority.json",
+) {
+	await mkdir(directory, { recursive: true, mode: 0o700 });
+	const path = join(directory, filename);
+	let secret: Buffer;
+	try {
+		const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+		try {
+			const value: unknown = JSON.parse(await file.readFile("utf8"));
+			if (
+				!Array.isArray(value) ||
+				value.length !== 64 ||
+				!value.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+			)
+				throw new Error(`Invalid persisted local signer: ${filename}`);
+			secret = Buffer.from(value);
+		} finally {
+			await file.close();
+		}
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		const { privateKey } = generateKeyPairSync("ed25519");
+		const jwk = privateKey.export({ format: "jwk" });
+		secret = Buffer.concat([Buffer.from(jwk.d!, "base64url"), Buffer.from(jwk.x!, "base64url")]);
+		await writeFile(path, `${JSON.stringify([...secret])}\n`, { mode: 0o600, flag: "wx" });
+	}
+	const key = createPrivateKey({
+		key: Buffer.concat([
+			Buffer.from("302e020100300506032b657004220420", "hex"),
+			secret.subarray(0, 32),
+		]),
+		format: "der",
+		type: "pkcs8",
+	});
+	const publicBytes = createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32);
+	if (!secret.subarray(32).equals(publicBytes))
+		throw new Error(`Persisted local signer public key differs: ${filename}`);
+	await chmod(path, 0o600);
+	return { secret: encode58(secret), address: encode58(publicBytes) };
+}
+
+export async function loadKoraSigner(directory: string) {
+	return loadLocalSigner(directory, "kora-signer.json");
+}
+
+export async function startKora(options: {
+	directory: string;
+	programAddress: string;
+	rpcUrl: string;
+	rpc: Rpc;
+	port?: number;
+	docker?: boolean;
+	signal?: AbortSignal;
+}) {
+	options.signal?.throwIfAborted();
+	const docker = options.docker ?? !Bun.which("kora");
+	if (!docker) {
+		const version = Bun.spawnSync(["kora", "--version"]);
+		if (version.exitCode || version.stdout.toString().trim() !== `kora-cli ${KORA_VERSION}`)
+			throw new Error(
+				`Kora ${KORA_VERSION} with Solana v1 support is required; legacy and v0 fallback is disabled`,
+			);
+	}
+	const directory = resolve(options.directory);
+	const signer = await loadKoraSigner(directory);
+	const rent: SponsorPolicy["rent"] = {
+		64: Number(await options.rpc("getMinimumBalanceForRentExemption", [64])),
+		128: Number(await options.rpc("getMinimumBalanceForRentExemption", [128])),
+		416: Number(await options.rpc("getMinimumBalanceForRentExemption", [416])),
+		466: Number(await options.rpc("getMinimumBalanceForRentExemption", [466])),
+		1440: Number(await options.rpc("getMinimumBalanceForRentExemption", [1440])),
+		1536: Number(await options.rpc("getMinimumBalanceForRentExemption", [1536])),
+		8208: Number(await options.rpc("getMinimumBalanceForRentExemption", [8208])),
+		20928: Number(await options.rpc("getMinimumBalanceForRentExemption", [20928])),
+	};
+	if (
+		Object.values(rent).some((value) => !Number.isSafeInteger(value) || value <= 0) ||
+		rent[8208] + rent[20928] + 16_400 > 210_000_000 ||
+		rent[20928] + rent[64] + rent[1536] + 16_400 > 210_000_000 ||
+		rent[466] + rent[64] + rent[1536] + 16_400 > 210_000_000 ||
+		rent[416] + rent[64] + rent[1536] + 16_400 > 210_000_000
+	)
+		throw new Error("Ledger rent exceeds development sponsor budget");
+	await fundKoraSigner(options.rpc, signer.address, options.signal);
+	const config = join(directory, "kora.toml");
+	const signers = join(directory, "kora-signers.toml");
+	await writeFile(config, koraConfig(options.programAddress), {
+		mode: 0o600,
+	});
+	await writeFile(
+		signers,
+		'[signer_pool]\nstrategy = "round_robin"\n[[signers]]\nname = "surfpool"\ntype = "memory"\nprivate_key_env = "VEGAKEY_KORA_SIGNER"\nweight = 1\n',
+		{ mode: 0o600 },
+	);
+	const apiKey = randomBytes(32).toString("hex");
+	const port = options.port ?? 18891;
+	const containerName = `vegakey-sponsorship-${randomBytes(8).toString("hex")}`;
+	const args = [
+		"--rpc-url",
+		options.rpcUrl,
+		"--config",
+		config,
+		"rpc",
+		"start",
+		"--port",
+		String(port),
+		"--signers-config",
+		signers,
+	];
+	let command: string[];
+	if (docker) {
+		const linux = process.platform === "linux";
+		const rpc = new URL(options.rpcUrl);
+		if (!["127.0.0.1", "localhost"].includes(rpc.hostname))
+			throw new Error("Local Kora Docker launcher requires loopback Surfpool");
+		if (!linux) rpc.hostname = "host.docker.internal";
+		command = [
+			"docker",
+			"run",
+			"--rm",
+			"--init",
+			"--name",
+			containerName,
+			...(linux ? ["--network", "host"] : ["-p", `127.0.0.1:${port}:8080`]),
+			"--mount",
+			`type=bind,source=${directory},target=/kora,readonly`,
+			"--env",
+			"VEGAKEY_KORA_SIGNER",
+			"--env",
+			"KORA_API_KEY",
+			KORA_IMAGE,
+			"kora",
+			"--rpc-url",
+			rpc.toString(),
+			"--config",
+			"/kora/kora.toml",
+			"rpc",
+			"start",
+			"--port",
+			linux ? String(port) : "8080",
+			"--signers-config",
+			"/kora/kora-signers.toml",
+		];
+	} else {
+		command = ["kora", ...args];
+	}
+	options.signal?.throwIfAborted();
+	const child = Bun.spawn(command, {
+		env: { ...process.env, VEGAKEY_KORA_SIGNER: signer.secret, KORA_API_KEY: apiKey },
+		stdin: "ignore",
+		stdout: "inherit",
+		stderr: "inherit",
+	});
+	let stopped: Promise<void> | undefined;
+	const stop = () =>
+		(stopped ??= (async () => {
+			if (child.exitCode === null) child.kill("SIGTERM");
+			const timer = setTimeout(() => {
+				if (child.exitCode === null) child.kill("SIGKILL");
+			}, 5000);
+			try {
+				await child.exited;
+			} finally {
+				clearTimeout(timer);
+			}
+			if (docker) {
+				// Killing the attached Docker CLI alone need not kill its container.
+				const cleanup = Bun.spawn(["docker", "rm", "-f", containerName], {
+					stdout: "ignore",
+					stderr: "ignore",
+				});
+				const deadline = setTimeout(() => {
+					if (cleanup.exitCode === null) cleanup.kill("SIGKILL");
+				}, 5000);
+				try {
+					await cleanup.exited;
+				} finally {
+					clearTimeout(deadline);
+				}
+			}
+		})());
+	const abort = () => {
+		void stop();
+	};
+	options.signal?.addEventListener("abort", abort, { once: true });
+	void child.exited.then(() => options.signal?.removeEventListener("abort", abort));
+	const url = `http://127.0.0.1:${port}`;
+	const call = async (method: string) => {
+		const response = await fetch(url, {
+			method: "POST",
+			headers: { "content-type": "application/json", "x-api-key": apiKey },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }),
+			signal: AbortSignal.timeout(2000),
+		});
+		if (!response.ok) throw new Error("Kora is unavailable");
+		const value = (await response.json()) as {
+			result?: { signer_address?: string };
+			error?: unknown;
+		};
+		if (value.error || !value.result) throw new Error("Kora signer is unavailable");
+		return value.result;
+	};
+	try {
+		const deadline = Date.now() + 60_000;
+		while (true) {
+			options.signal?.throwIfAborted();
+			if (child.exitCode !== null)
+				throw new Error(`Kora exited during startup (${child.exitCode})`);
+			try {
+				if ((await call("getPayerSigner")).signer_address === signer.address) break;
+			} catch {
+				/* Startup only. */
+			}
+			if (Date.now() >= deadline) throw new Error("Kora startup timed out");
+			await Bun.sleep(200);
+		}
+	} catch (error) {
+		await stop();
+		throw error;
+	}
+	return {
+		child,
+		stop,
+		url,
+		apiKey,
+		policy: {
+			programAddress: options.programAddress,
+			signerAddress: signer.address,
+			rent,
+		} satisfies SponsorPolicy,
+	};
+}

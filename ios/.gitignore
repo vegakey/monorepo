@@ -1,0 +1,5 @@
+.build/
+.swiftpm/
+native/target/
+native/lib/
+native/VegakeyNative.xcframework/

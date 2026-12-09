@@ -1,0 +1,20 @@
+Source: https://github.com/Subhan-code/Amicro--Micro-transitions-/blob/fa5f8ffbe39537a8db191806066b8773c47c82e9/src/components/AnimatedButton.tsx
+Commit: fa5f8ffbe39537a8db191806066b8773c47c82e9
+Excerpt: trailing arrow from the slide-arrow case.
+License: MIT; see LICENSE.
+
+            <AnimatePresence mode="popLayout">
+              {isHovered && (
+                <motion.div
+                  key="icon2"
+                  layout
+                  initial={{ opacity: 0, x: 10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 10 }}
+                  transition={{ type: "spring", stiffness: 600, damping: 28 }}
+                  className={`flex items-center shrink-0 ${!isMatrix ? 'ml-2.5' : ''}`}
+                >
+                  {Icon2 && <Icon2 className={`w-[16px] h-[16px] ${isLightTheme ? 'text-black' : 'text-[#e3e3e3]'}`} />}
+                </motion.div>
+              )}
+            </AnimatePresence>

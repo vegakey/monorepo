@@ -1,0 +1,158 @@
+{
+	"name": "@vegakey/sdk",
+	"version": "0.0.0",
+	"license": "MIT",
+	"description": "Passkey-controlled Solana wallets, explicit delegation and recoverable operations.",
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"typesVersions": {
+		"*": {
+			"passkey-wallet": [
+				"./dist/passkey-wallet.d.ts"
+			],
+			"testing": [
+				"./dist/testing.d.ts"
+			],
+			"accounts": [
+				"./dist/accounts.d.ts"
+			],
+			"solana": [
+				"./dist/solana.d.ts"
+			],
+			"hosted": [
+				"./dist/hosted.d.ts"
+			],
+			"approvals": [
+				"./dist/approvals.d.ts"
+			],
+			"server": [
+				"./dist/server.d.ts"
+			],
+			"wallet": [
+				"./dist/wallet.d.ts"
+			],
+			"wallet-session": [
+				"./dist/native-wallet-session.d.ts"
+			],
+			"passkey-wallet/client": [
+				"./dist/passkey-wallet-client.d.ts"
+			],
+			"passkey-wallet/sponsorship": [
+				"./dist/passkey-wallet-sponsorship.d.ts"
+			],
+			"agent/wallet": [
+				"./dist/agent-wallet.d.ts"
+			],
+			"deployments": [
+				"./dist/wallet-deployment.d.ts"
+			],
+			"passkey-wallet/keys": [
+				"./dist/passkey-wallet-keys.d.ts"
+			]
+		}
+	},
+	"exports": {
+		"./passkey-wallet": {
+			"types": "./dist/passkey-wallet.d.ts",
+			"import": "./dist/passkey-wallet.js",
+			"require": "./dist/passkey-wallet.cjs"
+		},
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"require": "./dist/index.cjs"
+		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"import": "./dist/testing.js",
+			"require": "./dist/testing.cjs"
+		},
+		"./accounts": {
+			"types": "./dist/accounts.d.ts",
+			"import": "./dist/accounts.js",
+			"require": "./dist/accounts.cjs"
+		},
+		"./solana": {
+			"types": "./dist/solana.d.ts",
+			"import": "./dist/solana.js",
+			"require": "./dist/solana.cjs"
+		},
+		"./hosted": {
+			"types": "./dist/hosted.d.ts",
+			"import": "./dist/hosted.js",
+			"require": "./dist/hosted.cjs"
+		},
+		"./approvals": {
+			"types": "./dist/approvals.d.ts",
+			"import": "./dist/approvals.js",
+			"require": "./dist/approvals.cjs"
+		},
+		"./server": {
+			"types": "./dist/server.d.ts",
+			"import": "./dist/server.js",
+			"require": "./dist/server.cjs"
+		},
+		"./wallet": {
+			"types": "./dist/wallet.d.ts",
+			"import": "./dist/wallet.js",
+			"require": "./dist/wallet.cjs"
+		},
+		"./wallet-session": {
+			"types": "./dist/native-wallet-session.d.ts",
+			"import": "./dist/native-wallet-session.js",
+			"require": "./dist/native-wallet-session.cjs"
+		},
+		"./passkey-wallet/client": {
+			"types": "./dist/passkey-wallet-client.d.ts",
+			"import": "./dist/passkey-wallet-client.js",
+			"require": "./dist/passkey-wallet-client.cjs"
+		},
+		"./passkey-wallet/sponsorship": {
+			"types": "./dist/passkey-wallet-sponsorship.d.ts",
+			"import": "./dist/passkey-wallet-sponsorship.js",
+			"require": "./dist/passkey-wallet-sponsorship.cjs"
+		},
+		"./agent/wallet": {
+			"types": "./dist/agent-wallet.d.ts",
+			"import": "./dist/agent-wallet.js",
+			"require": "./dist/agent-wallet.cjs"
+		},
+		"./deployments": {
+			"types": "./dist/wallet-deployment.d.ts",
+			"import": "./dist/wallet-deployment.js",
+			"require": "./dist/wallet-deployment.cjs"
+		},
+		"./passkey-wallet/keys": {
+			"types": "./dist/passkey-wallet-keys.d.ts",
+			"import": "./dist/passkey-wallet-keys.js",
+			"require": "./dist/passkey-wallet-keys.cjs"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "just sdk-build",
+		"check": "just sdk-check",
+		"typecheck": "just sdk-typecheck"
+	},
+	"dependencies": {
+		"@blueshift-gg/solana-winternitz": "0.3.0",
+		"@noble/curves": "2.4.0",
+		"@noble/hashes": "2.4.0",
+		"@noble/post-quantum": "0.7.1",
+		"@solana/kit": "^8.6.0",
+		"@solana/wallet-standard-features": "^1.4.0",
+		"@solana/web3.js": "^3.2.1",
+		"@vegakey/design-system": "workspace:*",
+		"@wallet-standard/app": "^1.1.1",
+		"@wallet-standard/core": "^1.1.2"
+	},
+	"devDependencies": {
+		"typescript": "^5.8.3",
+		"vitest": "^3.2.4"
+	}
+}

@@ -1,0 +1,99 @@
+---
+title: Agent wallet access
+description: Give an agent scoped access to your wallet through a passkey-approved grant.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Give Claude, ChatGPT or another agent access through its own key. Choose its
+permissions in your account, approve with your main passkey and revoke access
+from Grants whenever you need to.
+
+The Vega CLI is a standalone Rust binary. It needs no JavaScript runtime. Wallet
+execution requires the compatible
+Localnet deployment and a funded transaction fee payer. Public-network deployment
+and a managed remote MCP service are not included.
+
+<a id="install-the-cli"></a>
+
+## Install
+
+Follow [CLI installation](/cli-overview#install) on the agent's device.
+For a local MCP client, use [Connect an MCP client](/agent-mcp).
+
+## Start agent login
+
+Run this on the agent's device:
+
+```sh
+vega agent login --agent claude
+```
+
+Login creates or reuses a private key at `~/.vegakey/agents/claude.key.json`.
+It prints a connection code and verification URL, opens the account page and waits
+for the approved grant. Keep the key on that device. See [login](/cli/login) for
+other agent IDs, custom key paths and service options.
+
+For a terminal without a browser:
+
+```sh
+vega agent login --agent claude --no-open --timeout 60
+```
+
+Open the printed URL on your own device. `--no-open` keeps polling. Default login
+saves the approved grant before acknowledging delivery; it does not activate or
+spend. After `imported`, activate separately. For manual download and import, see
+[manual delivery](/cli/login#manual-delivery).
+
+<a id="who-signs-agent-actions"></a>
+
+## Approve access
+
+1. Follow the verification URL to your account's **Agents** page at `/agents`.
+2. Check the displayed connection code and public key, then choose permissions.
+   **Connect agent** at the top right shows the login command if you have not connected yet.
+3. Choose SOL transfers or program access, expiry and execution limits.
+4. Choose **Review permissions** and check the wallet and agent key.
+5. Choose **Approve with passkey** and use your main passkey.
+6. Keep login running while it receives and imports the confirmed public grant. For `--no-wait`, download the public grant and import it manually.
+
+The name comes from the request and does not verify the agent's publisher.
+Compare its public key on the agent's device before approval.
+
+SOL transfers enforce a total SOL budget and one recipient. Program access
+restricts a program and instruction prefix but has no financial cap: approved
+instructions can spend wallet assets. Both modes enforce expiry and a total
+transaction count. Review the [permission rules](/permissions) before approving.
+
+## Use and manage the grant
+
+Default login imports the delivered binding. The agent then explicitly activates
+access by proving possession of its key against the finalized on-chain binding.
+It can then submit matching transfers or instructions without another root
+approval for each operation. The agent
+does not receive your account cookie or wallet root key.
+
+Set `RPC_URL` in your shell to the trusted RPC for the deployment recorded in
+your grant. Replace `./payer.json` with your private fee-payer file.
+
+```sh
+vega agent activate --agent claude --rpc "$RPC_URL" --payer ./payer.json
+vega reconcile --agent claude --rpc "$RPC_URL" --payer ./payer.json
+vega status --agent claude --rpc "$RPC_URL" --payer ./payer.json
+```
+
+The private fee payer funds transaction fees separately from approved spending.
+Run `reconcile` after each submitted operation before another mutation; submission
+is not finalized settlement. Use [transfer](/cli/transfer) for SOL or
+[execute](/cli/execute) for prepared instructions.
+
+After a login timeout or interruption, keep the key and adjacent recovery files
+and rerun the same command. For terminal errors, follow
+[login recovery](/cli-login#output-and-recovery) before requesting replacement
+access. Keep signed transaction journals until [reconciliation](/cli/reconcile)
+resolves their exact signatures.
+
+If approval is interrupted, choose **Check previous grant**. This checks or resumes
+the exact approved operation. It does not approve a replacement.
+
+Use **Revoke** on Grants to stop future wallet executions. Revocation does not
+reverse completed trades or remove allowances created in an external program.

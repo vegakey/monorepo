@@ -1,0 +1,131 @@
+---
+title: Connect an MCP client
+description: Set up a local agent identity and use its approved wallet grant through native MCP.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+The native `vega` binary can serve wallet tools over MCP stdio. Use a client that
+can launch a local stdio server. The client receives the authority of the selected
+agent key under its existing grant. The wallet root and account cookie stay out
+of the connection.
+
+This is local wallet tooling. Remote HTTP MCP, resource OAuth and MPP paid tool
+calls are unavailable. A client that only accepts remote MCP URLs cannot connect
+directly to this stdio server.
+
+## Approve the agent first
+
+Follow [agent wallet access](/agent-wallet) to install the native binary, create
+an agent key and approve permissions in your browser. Default CLI login imports
+the delivered public grant; manual login requires downloading and importing it.
+You can also complete manual setup through the MCP tools below. The server never
+opens a browser automatically or creates a key at startup.
+
+Use the compatible Localnet wallet deployment and a separately funded fee payer.
+Run `vega --version` to identify your binary. The CLI requires no JavaScript runtime.
+
+## Configure your MCP client
+
+Set `RPC_URL` in your shell to the trusted RPC for the imported grant's deployment.
+
+```sh
+vega mcp serve --agent claude --rpc "$RPC_URL" --payer /absolute/path/payer.json
+```
+
+Choose exactly one of `--agent <id>` and `--key <path>`. An agent ID selects its
+default private key file. An explicit key path selects an existing key directly.
+`--rpc` and `--payer` are required. `--origin` optionally selects an exact origin
+from the imported immutable wallet binding.
+
+See [mcp serve options](/cli/mcp-serve#options) for the complete startup contract.
+
+For clients using an `mcpServers` configuration:
+
+```json
+{
+	"mcpServers": {
+		"vegakey": {
+			"command": "/absolute/path/vega",
+			"args": [
+				"mcp",
+				"serve",
+				"--key",
+				"/absolute/path/agent.key.json",
+				"--rpc",
+				"https://rpc.example.com",
+				"--payer",
+				"/absolute/path/payer.json"
+			]
+		}
+	}
+}
+```
+
+Replace the example paths with absolute paths on the client machine and
+`https://rpc.example.com` with your trusted deployment's RPC URL. JSON arguments
+do not expand shell variables. The native
+installer normally places the binary at `~/.local/bin/vega`. A client may not
+expand `~` or inherit your terminal's `PATH`.
+
+The key path, RPC, payer, account service and origin remain fixed for the server's lifetime. A tool
+cannot substitute another file, endpoint or key. Key and payer files retain the
+CLI's private-file requirements. See [wallet commands](/cli-wallet).
+
+## Set up through MCP
+
+Start with `--allow-write` and the selected key path, even if the key does not
+exist yet. Call `vega_agent_init` with `{"name":"My agent"}` to create a local
+P-256 key, or `vega_agent_login` with the same name to create or reuse a key and
+return an approval link. Neither tool grants wallet authority. Init refuses to
+overwrite an existing key. Identity returns only `{version, name, publicKey}`.
+
+Open the returned `accountUrl`, review the permissions and approve with the wallet
+root. Download the public grant and pass its JSON object as `grant` to
+`vega_agent_import`. Device HTTP delivery includes `wallet.accountId`; remove that
+delivery metadata when converting to the [native grant binding](/cli-wallet#grant-file).
+Import checks the key, genesis and finalized grant state without activating it.
+Call `vega_agent_activate` explicitly when ready. An unresolved signed journal
+blocks import; reconcile it first.
+
+MCP login uses manual delivery and returns immediately. It does not poll the
+device service. Configure `--account-url <origin>` at startup for a different
+trusted account service. Key and payer files stay local; tools accept no paths,
+private keys, account cookies or RPC overrides.
+
+<a id="tool-reference"></a>
+
+## Choose tool access
+
+The default server exposes eleven observation and reconciliation tools. None
+broadcasts; reconciliation can settle the local recovery journal. Add
+`--allow-write` to expose eight setup and transaction tools, nineteen total.
+Disabled tools are hidden and direct calls reject. This flag does not enlarge
+the imported grant or perform an action at startup.
+
+Choose a generated tool reference:
+
+| Task | Tools |
+| --- | --- |
+| Set up access | [Identity](/mcp/vega-agent-identity), [init](/mcp/vega-agent-init), [login](/mcp/vega-agent-login), [import](/mcp/vega-agent-import), [activate](/mcp/vega-agent-activate) |
+| Inspect wallet | [Wallet](/mcp/vega-wallet), [status](/mcp/vega-status), [balance](/mcp/vega-balance), [tokens](/mcp/vega-tokens), [address balance](/mcp/vega-address-balance) |
+| Inspect authorities | [Signers](/mcp/vega-signers), [signer](/mcp/vega-signer), [subaccounts](/mcp/vega-subaccounts), [subaccount](/mcp/vega-subaccount) |
+| Submit or recover | [Transfer SOL](/mcp/vega-transfer), [transfer tokens](/mcp/vega-transfer-token), [execute](/mcp/vega-execute), [close token accounts](/mcp/vega-close-token-accounts), [reconcile](/mcp/vega-reconcile) |
+
+Each page provides input and result schemas. For execution, pass an inline
+[instruction array](/cli/execute#instruction-format), not a filename. Unknown
+fields and incorrect types reject. Trusted-program access has no financial cap.
+
+Wallet creation, grant changes and subaccount mutations require owner-approved
+[SDK operations](/onchain/client-methods). MCP discovery gives no authority to
+use another signer or subaccount. There is no remote HTTP MCP or OAuth endpoint.
+
+<a id="protocol"></a>
+<a id="results"></a>
+<a id="errors-and-recovery"></a>
+
+## Handle transaction results
+
+Submission is not finalized settlement. Call `vega_reconcile` after a submitted
+or uncertain mutation before another mutation. Reconciliation never resends.
+Read the [MCP protocol and results](/mcp-reference) for the shared transport,
+result envelope and error contract.

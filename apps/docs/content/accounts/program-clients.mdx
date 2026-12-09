@@ -1,0 +1,210 @@
+---
+title: Program clients
+description: Choose wire clients and preserve operation-specific accounts and signer privileges.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="generate-the-wire-clients" />
+<a id="change-the-source-then-regenerate" />
+<a id="adopt-a-compatible-client-version" />
+
+Prefer `@vegakey/sdk/passkey-wallet` for portable policies, proofs and builders,
+and `/client` for RPC execution and recovery. The generated clients expose raw
+wire codecs and instructions. All require artifacts compatible with your configured
+deployment.
+
+## Choose a client
+
+| Client | Entry point | Responsibility |
+| --- | --- | --- |
+| Portable SDK | `@vegakey/sdk/passkey-wallet` | Policies, challenges, proof encoding, state decoding and instructions. |
+| RPC client | `@vegakey/sdk/passkey-wallet/client` | Nonce/proof handling, simulation, submission, confirmation and recovery. |
+| Generated TypeScript | `programs/vega/clients/typescript/src/generated` | Wire codecs, builders, parsers, events, errors and basic RPC account reads. |
+| Generated Rust | `programs/vega/clients/rust` | Wire types, instructions, errors and strict event records. |
+
+The generated TS package `@vegakey/passkey-wallet-generated` is private. The Rust
+crate `vegakey-passkey-wallet-client` (`vegakey_passkey_wallet_client`) has
+`publish = false`. Rust re-exports generated modules; raw remainders use
+`spl_collections::TrailingVec`, constructed with `Vec::into()`. Rust omits RPC,
+fluent and CPI builders; ordinary instruction structs can still support `invoke_signed`.
+
+Generated codecs do not establish authorization, derive the vault, select a
+deployment or submit a transaction. Permission-parent helpers do not verify owner,
+canonical PDA, policy hash or active authority. Use trusted chain state and SDK validators.
+
+## Supply the deployment
+
+Every generated TypeScript builder requires explicit configuration:
+
+```ts
+const instruction = getInlineExecuteInstruction(
+	{ wallet, authorizationPayload },
+	{ programAddress, remainingAccounts },
+);
+```
+
+`authorizationPayload` is the complete inline envelope. Supply the operation's
+exact account tail. In Rust set `program_address`, then call `instruction` or
+`instruction_with_remaining_accounts`. `VegakeyWireSchema11111111111111111111111111`
+is a schema placeholder. No generated client exports a runtime default.
+
+## Match the accounts to the operation
+
+Builders append supplied remaining accounts without inferring authorization.
+
+| Operation | Accounts after the builder's declared accounts |
+| --- | --- |
+| Owner single CPI execution | Vault, executable target program, then exactly the signed action accounts in their signed order. |
+| Owner batch execution | Vault, then the signed batch account table in its exact order. |
+| Scoped crypto grant execution | Writable policy and readonly control after the declared signer record, then the vault and single-CPI or batch tail. Winternitz requires a writable signer record. |
+| Native grant execution, tags 23 and 24 | The builder declares writable wallet, signer authority, readonly signer record, writable policy, readonly control and writable vault. Append the executable target and exact single-CPI accounts, or the batch table. |
+| Scoped enrollment | The inline builder declares signer, policy, control, external rent payer and System Program after wallet. No action-account tail. |
+| Scoped revocation | Sorted writable signer/writable policy pairs. |
+| Inactive policy closure | The builder declares readonly control. Append sorted readonly signer/writable policy pairs, then writable refund. |
+| Scoped epoch revocation | The builder declares writable control. No action-account tail. |
+| Subaccount execution | The builder declares the readonly subaccount. Append its vault, executable target, then exactly the signed CPI accounts. |
+| Subaccount creation or enable/disable | No action-account tail. |
+| Crypto grant preparation, activation or revocation | No action-account tail. Preserve the declared signer record's required privileges. |
+| Signer close | The inline builder declares writable signer, readonly policy and writable vault after wallet. Append no further accounts. |
+| Initialization | Only declared accounts. |
+
+
+For every ES256-authorized operation, place the canonical secp256r1 verifier
+immediately before the wallet instruction and append the canonical readonly
+Instructions sysvar **last**. Select this by the actual authorizer: root for root
+operations, delegate for its activation/execution. Unsigned ML-DSA preparation and
+native execution have no such tail.
+
+Winternitz activation/execution rotates its key and requires a writable record.
+Pass `algorithm: PasskeyWalletAlgorithm.Winternitz` to portable scoped builders.
+Never mark the vault as an outer signer. Its signed inner-action signer bit is
+synthesized during CPI; outer writability must still cover the action.
+A nonzero policy pointer always requires scoped execution, including after closure.
+
+## External wallet integration
+
+Native enrollment binds a fresh record, exact authority and V3 policy using root
+kind `18` (inline tag `146`). It activates atomically. Decode native records with
+`decodePasskeyWalletNativeAuthorityState` and permissions with
+`decodePasskeyWalletNativePermissionState`; crypto signer decoders reject them.
+
+This portable helper builds a transfer for an already verified grant:
+
+```ts
+import { Buffer } from "buffer";
+import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
+import {
+	createPasskeyWalletNativeExecuteInstruction,
+	type PasskeyWalletNativeExecutionInput,
+} from "@vegakey/sdk/passkey-wallet";
+
+export function nativeTransferInstruction(
+	grant: PasskeyWalletNativeExecutionInput,
+	recipient: PublicKey,
+	lamports: bigint,
+): TransactionInstruction {
+	const transfer = SystemProgram.transfer({
+		fromPubkey: new PublicKey(grant.vaultAddress),
+		toPubkey: recipient,
+		lamports,
+	});
+	const instruction = createPasskeyWalletNativeExecuteInstruction({
+		...grant,
+		action: {
+			targetProgram: transfer.programId.toBytes(),
+			accounts: transfer.keys.map((account) => ({
+				address: account.pubkey.toBytes(),
+				isSigner: account.isSigner,
+				isWritable: account.isWritable,
+			})),
+			data: transfer.data,
+		},
+	});
+	return new TransactionInstruction({
+		programId: new PublicKey(instruction.programAddress),
+		keys: instruction.accounts.map((account) => ({
+			pubkey: new PublicKey(account.address),
+			isSigner: account.isSigner,
+			isWritable: account.isWritable,
+		})),
+		data: Buffer.from(instruction.data),
+	});
+}
+```
+
+`grant` contains verified raw deployment/wallet/record/policy/control/vault/authority
+addresses, current policy sequence and a Unix-second deadline. Read finalized state
+first. Both native deadline and policy expiry are exclusive. Assemble a v1 transaction
+with explicit resources, current blockhash and fee-payer signature within 4,096 bytes.
+The wallet at `grant.authorityAddress` signs that exact message.
+
+For RPC orchestration, call `execute` with a native proof. Its
+`PasskeyWalletNativeAuthoritySigner` has `{ address, signTransaction(bytes, signal?) }`.
+The callback adds the enrolled wallet's signature, preserves the message and existing
+signatures, and returns bytes without submitting. The client checks signatures,
+simulates, journals and broadcasts. A sponsor signs afterward and preserves the
+authority's signature. See [native methods](/onchain/native-authorities).
+
+## Program PDA integration
+
+A PDA cannot sign an outer transaction. Its controlling program must use
+`invoke_signed` with validated seeds deriving the exact approved authority under
+that caller's program ID. An arbitrary off-curve address is insufficient.
+An allowed target program does not become an initiating authority.
+
+Only native tags `23`/`24` accept CPI entry. Use compatible Solana account, address,
+CPI and instruction crates. Validate the request and grant binding before calling:
+
+```rust
+use solana_account_info::AccountInfo;
+use solana_cpi::invoke_signed;
+use solana_instruction::AccountMeta;
+use solana_program_error::ProgramError;
+use vegakey_passkey_wallet_client::instructions::{
+    ExecuteNativeSigner, ExecuteNativeSignerInstructionArgs,
+};
+
+pub fn execute_grant<'a>(
+    grant_accounts: ExecuteNativeSigner,
+    inner_action: Vec<u8>,
+    remaining_accounts: &[AccountMeta],
+    cpi_accounts: &[AccountInfo<'a>],
+    sequence: u64,
+    expiry: i64,
+    authority_seeds: &[&[u8]],
+) -> Result<(), ProgramError> {
+    let instruction = grant_accounts.instruction_with_remaining_accounts(
+        ExecuteNativeSignerInstructionArgs {
+            sequence,
+            expiry,
+            action: inner_action.into(),
+        },
+        remaining_accounts,
+    );
+    invoke_signed(&instruction, cpi_accounts, &[authority_seeds])
+}
+```
+
+Set `grant_accounts.program_address` to the wallet deployment and `authority` to
+the approved PDA. Include its bump in `authority_seeds`. Supply the wallet program
+and every required account in `cpi_accounts`. A single-call remaining tail starts
+with the executable target, then exact inner metas. Clear inner signer bits in
+outer metas; only the canonical vault may be an inner signer.
+
+For tag `24`, use `ExecuteNativeSignerBatch` and its args with the encoded batch
+and matching table. TS equivalents are `getExecuteNativeSignerInstruction` and
+`getExecuteNativeSignerBatchInstruction`, each with explicit `programAddress`.
+The full batch is charged before its first CPI.
+
+The authority must differ from wallet, vault, signer record, policy, control and
+wallet program. It cannot be executable or owned by the wallet program. Those
+protected accounts cannot be inner accounts or targets, except the vault as an
+inner account. The native authority's signer privilege is never forwarded.
+Independent records for one authority keep separate budgets and sequences.
+
+## Match the wire version
+
+The Codama IDL is maintained against Rust, not extracted from it. Pin artifacts to
+the deployment's tags, policy encoding, inline proofs and layouts. A moving source
+branch is insufficient. Event decoders validate records; accept a transition only
+after checking the emitting program and successful finalized transaction status.

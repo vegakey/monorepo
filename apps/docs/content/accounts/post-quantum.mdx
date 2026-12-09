@@ -1,0 +1,148 @@
+---
+title: Post-quantum wallets and grants
+description: Choose a signature boundary, then create and test a PQ grant on Localnet.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+The wallet program verifies ML-DSA-44 and Falcon-512 post-quantum signatures,
+conventional ES256 signatures, and rotating Winternitz delegate proofs. Choose
+the root and every active grant according to the authority you need.
+
+## What uses which algorithm
+
+| Authority | Schemes | Custody |
+| --- | --- | --- |
+| Account wallet root | Native ES256 or conditional native ML-DSA-44 | The enrolled authenticator signs root actions. |
+| Custom software root | ML-DSA-44 or Falcon-512 | An independent key, optionally [PRF-protected](/passkey-wallet-roots). |
+| Software delegate | ML-DSA-44, Falcon-512, ES256 or Winternitz | Explicit test burner or [PRF-protected key](/passkey-grant-keys). |
+| Browser session or CLI delegate | ES256 | A separate retained key; the owner's root key is never delivered. |
+| Native Solana authority grant | Wallet or program PDA | Runtime signer privilege. |
+| Hosted identity and approvals | ES256 | Separate P-256 account/receipt contract. |
+| Solana transaction payer | Ed25519 | Pays for the outer transaction; does not authorize vault spending. |
+
+## Additional wallet signers
+
+A PQ delegate does not replace an ES256 root: that root can still spend and
+administer grants without a PQ signature. Delegates require root enrollment and
+possession activation, then execute within the approved policy. They cannot
+administer the wallet. External rights created by approved CPI can survive grant
+removal. See [authority boundaries](/owner-approvals-and-grants#authority-boundaries).
+
+Winternitz is delegate-only and rotates on activation and execution. Preserve its
+exclusive durable signing state. Never restore an older journal or reset it to
+retry an uncertain operation. Follow [storage and recovery](/passkey-grant-keys#storage-recovery-and-winternitz).
+
+## Passkey protection for software delegates
+
+**Passkey-protected key** selects an existing discoverable RP passkey and encrypts
+a new random software key. It never creates a credential automatically. The
+protector unlocks every signature; root approval enrolls the grant. Unsupported
+PRF stops without plaintext fallback. Keep ciphertext, salts and bindings;
+passkey synchronization does not back them up. See the [PRF key reference](/passkey-grant-keys).
+**Burner keypair (test only)** stores an unencrypted private key and needs no unlock.
+
+## Create grant
+
+Use a configured compatible Localnet deployment, test funds in the account vault
+and a funded sponsor. `just playground-localnet-sponsored` starts the playground
+against existing Localnet services; it does not deploy the program or start them.
+Keep the same browser profile and origin to retain your grant.
+
+1. Open the [playground](https://vegakey.org), sign in and wait for the account
+   wallet to become ready.
+2. Expand **Permissions**. Under **Grant signer**, choose **Burner keypair (test only)**
+   or **Passkey-protected key**. On mobile, use **Configuration** → **Permissions**.
+3. Choose **ML-DSA-44**, **Falcon-512** or **Winternitz** under **Delegate algorithm**.
+   Protected keys also offer conventional **ES256**. For protection, select an
+   existing PRF-capable passkey; [browser support alone is insufficient](/passkey-grant-keys#select-an-existing-prf-passkey).
+4. Choose **SOL budget**, **1 hour** expiry and **10** transactions. This preset
+   allows a cumulative **1 SOL**, denies token transfers and permits any recipient
+   owner. Use a recipient-specific preset when needed.
+5. Select **Create grant**. Review the algorithm, budget, count and expiry, then
+   approve enrollment with the main passkey. Wait for enrollment and activation.
+
+**Test Ed25519 keypair**, **Demo program PDA** and **Wallet or program PDA** use
+Solana runtime signer privilege. Select a burner or protected key for this walkthrough.
+The delegate signs; the wallet vault holds assets. Algorithm choice does not add
+spending limits to a policy.
+
+## Execute
+
+1. Under **Permissions** → **Test transaction**, select **Create transaction**.
+2. In **Signing account**, explicitly choose the saved grant by algorithm,
+   protection and signer address. The default is **Current passkey account · Owner approval**,
+   even when only one grant is saved. That route uses the owner, not your delegate.
+3. Wait for its on-chain state and verify **Current grant** is **active**. Each
+   saved grant uses its own policy; sidebar edits configure new grants only.
+4. Choose **Single transfer**, enter and verify a test **Execution recipient** on
+   the same network, set **Amount per transfer (SOL)** to `0.01`, and choose
+   **Valid transfer**. Check remaining budget and transaction count.
+5. Select **Submit transaction**. Protected grants prompt their saved protector;
+   burners sign locally. Winternitz durably records its one-time signing state.
+6. Wait for **Finalized**. For this transfer, remaining SOL decreases by `0.01`,
+   transactions left decreases by one, and policy sequence and wallet nonce each
+   increase by one. Inspect the signature, **RPC logs** and **CPI programs**;
+   a direct SOL transfer invokes the System Program.
+
+The program verifies the enrolled proof and current policy before CPI with vault
+signer privilege. Logs and an algorithm label are diagnostics, not a cryptographic
+audit. **Submitted** is not finality. For **Unknown**, retain the original signature
+and operation and [reconcile](/transaction-execution) before another transfer.
+Preserve encrypted key data and Winternitz journals while recovery is unresolved.
+
+## Check a denied request
+
+For ML-DSA-44 or Falcon-512, choose **Over budget** and submit. Expect **Client blocked**
+before signing or broadcast and unchanged grant counters. This exercises client
+policy validation; it does not test on-chain proof rejection.
+
+Winternitz negative scenarios stop before consuming a one-time key. Use **Valid transfer**
+for its walkthrough. **Stale sequence** and **Wrong signer** are scenarios for native
+wallet/program authorities. See [integration testing](/testing) for proof and replay tests.
+
+## Browser passkeys need compatible authenticators
+
+Native account enrollment supports ES256 and ML-DSA-44 only with a compatible
+browser and authenticator. Calling WebAuthn does not change an existing credential's
+algorithm. No verified real-device ML-DSA-44 passkey compatibility result is supplied.
+The assertion helper does not register a PQ credential or provide an algorithm fallback.
+Falcon-512 support is a custom software path, not native browser enrollment.
+
+The program fixes the RP ID hash and ordered exact-origin allowlist during
+initialization. A shared parent RP does not bypass these checks; see
+[Passkey domains](/passkey-domains). Wallet readiness requires fresh possession
+activation and finalized checks against the exact deployment, policy and root.
+
+<a id="verifier-provenance" />
+
+<a id="why-ml-dsa" />
+
+<a id="how-the-on-chain-path-works" />
+
+## Verifier details
+
+ML-DSA-44 uses standard SHAKE128/256 and an empty FIPS 204 context, with a
+1,312-byte public key and 2,420-byte signature. Falcon-512 uses standard SHAKE256,
+a 1,440-byte wallet representation and signatures in a 666-byte buffer. Shorter
+compressed signatures can be zero-padded; oversized signatures must be retried,
+never truncated. ES256 uses the secp256r1 precompile with compact low-S signatures.
+
+The challenge binds program, wallet, domain, nonce, expiry and exact action,
+including account privileges. Inline proofs must fit the 4,096-byte serialized
+transaction limit. See [signature verification](/signature-verification) and
+[program clients](/program-clients) for the complete wire and builder contracts.
+
+Vegakey uses Blueshift's open-source [ML-DSA-44](https://github.com/blueshift-gg/solana-ml-dsa),
+[Falcon-512](https://github.com/blueshift-gg/solana-falcon512/tree/0ee114f669c08bbaa37a607eb596db0214bd762f)
+and [Winternitz](https://github.com/blueshift-gg/solana-winternitz) verifiers.
+
+## Limits of the claim
+
+A software wallet proof does not establish an authenticator ceremony, attestation
+or hardware protection. PQ root verification does not make Solana consensus,
+sponsor keys, RPC, program upgrades or other active authority routes post-quantum.
+The domain namespace does not prove cluster identity: validate the intended RPC,
+genesis, deployment and wallet binding.
+
+No independent audit or production security proof is supplied. Root rotation and
+recovery are unimplemented.

@@ -1,0 +1,113 @@
+---
+title: Wallet root choices
+description: Choose native passkey signatures or a passkey-unlocked software root and understand the authority boundary.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Choose the root according to the signature you want the wallet program to verify
+for spending and administration. Choosing a PQ delegate does not replace a
+conventional root.
+
+The code examples here use the TypeScript SDK. Native Swift applications create
+local roots through [`VegaPasskeySoftwareSigner`](/ios-signing), with separate
+Keychain records and host-owned program transaction submission.
+
+| Choice                                 | What signs root actions                                               | Passkey role                                             | Authority boundary                                                                     |
+| -------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Native ES256 root                      | Authenticator's P-256 key                                             | Signs the WebAuthn assertion                             | Root spending and administration remain classical.                                     |
+| Native ML-DSA-44 root                  | Compatible authenticator's ML-DSA-44 key                              | Signs the WebAuthn assertion                             | Requires actual native device support; an enum or COSE registry entry is insufficient. |
+| PRF-protected ML-DSA-44 software root  | Independent random software ML-DSA-44 key                             | Unlocks encrypted signing material                       | On-chain root signatures are PQ; no ES256 root fallback.                               |
+| PRF-protected Falcon-512 software root | Independent random software Falcon-512 key                            | Unlocks encrypted signing material                       | On-chain root signatures are PQ; no ES256 root fallback.                               |
+| ES256 root with a PQ grant             | ES256 root for administration; separate PQ delegate for grant actions | Signs root approvals and optionally unlocks the delegate | ES256 authority can spend and enroll or revoke grants.                                 |
+
+Winternitz is delegate-only. The SDK client rejects a Winternitz root; its
+rotating one-time-key lifecycle is not a supported root lifecycle.
+
+The program and low-level SDK support ML-DSA-44 and Falcon-512 software root
+proofs. Account-service enrollment currently binds an immutable **native ES256
+or ML-DSA-44 credential**. That account flow does not enroll a PRF-protected
+software root, and existing account wallets cannot switch their root. Native
+ML-DSA-44 requires a compatible browser and authenticator; no verified real-device
+compatibility result is supplied. See [Post-quantum boundaries](/post-quantum)
+for deployment and verifier limits.
+
+## Create a Localnet PQ root wallet
+
+Use the playground's standalone PQ root workbench on a configured, compatible
+Localnet deployment with test funds. Open **Wallet root** in the playground
+configuration. Account sign-in is not required. This creates a separate wallet; it does not
+replace the immutable root of an existing account wallet or create a delegate
+grant. Keep the same browser profile and origin to retain its encrypted root.
+
+1. Choose ML-DSA-44 or Falcon-512 under **Root signing scheme**.
+2. Select **Create or resume PQ wallet**. Choose an existing PRF-capable RP
+   passkey in the browser prompt. The workbench validates PRF output and encrypts
+   a fresh independent software root; it never creates a WebAuthn credential.
+   If setup was interrupted, resume the retained wallet allocation and key.
+3. Wait for initialization and possession activation to finish. The state must
+   be **Active** before spending; **Saved** means the retained wallet still needs
+   **Create or resume PQ wallet** to complete activation. Inspect
+   **PQ wallet state address** and **PQ wallet vault** to identify this wallet.
+   Creation funds the transaction payer, not the asset vault.
+4. Use **Fund local test SOL** to fund the vault with 1 SOL once. The workbench
+   retains the funding operation and reconciles an uncertain result. Enter a
+   destination in **Root transaction recipient** and a small amount in
+   **Root transaction amount**.
+5. Select **Send root transaction** and unlock with the saved protection passkey.
+   The software root signs the action and the program verifies its selected PQ
+   signature before executing from the vault. This is a root action, with no
+   delegate grant or ES256 root fallback.
+
+An interrupted or uncertain submission needs reconciliation using the retained
+operation, rather than a replacement wallet or a repeated transfer. Preserve the
+encrypted root and its binding metadata; passkey synchronization alone cannot
+restore this wallet.
+
+## SDK integration
+
+Import `createPasskeyWalletPrfRootCredential` and
+`createPasskeyWalletPrfRootSigner` from `@vegakey/sdk/passkey-wallet/keys`.
+The root API accepts only `PasskeyWalletAlgorithm.MlDsa44` or
+`PasskeyWalletAlgorithm.Falcon512`; software ES256 and Winternitz are rejected.
+
+1. Allocate and retain the wallet address. Capture a trusted scope binding the
+   origin, chain genesis, program deployment, wallet address and immutable policy.
+2. Select an existing protector with `selectPasskeyPrfBinding` and construct
+   `createDelegateUnlock` from its retained credential binding and that scope.
+3. Call `createPasskeyWalletPrfRootCredential({ algorithm, scope, unlock, check })`.
+   It generates a random root key, encrypts it and marks it `purpose: "wallet-root"`.
+   The helper internally namespaces the caller's scope to separate roots from grants.
+4. Commit the encrypted root credential, wallet allocation, protector binding and
+   exact deployment/policy metadata durably before initializing or activating the
+   wallet. Reuse that allocation and ciphertext on retries.
+5. Call `createPasskeyWalletPrfRootSigner({ credential, scope, unlock, check })`
+   and spread the returned `algorithm`, `publicKey` and `signAssertion` into
+   `createPasskeyWalletClient` from `@vegakey/sdk/passkey-wallet/client`, alongside
+   the same trusted deployment and wallet configuration.
+
+Restore with an independently reconstructed trusted scope and validate the saved
+protector with `assertPasskeyPrfBinding`. `check` must reject changes to the
+captured session, wallet, protector or deployment around prompts and cryptographic
+work. Use `beforeTransactionSend` to revalidate custody and the exact retained
+transaction immediately before every RPC send, including wallet initialization.
+Initialization alone is not readiness: finish fresh possession activation and
+verify finalized wallet state and its exact binding. Each root signature unlocks
+afresh; the shared stateless signer clears decrypted raw key buffers in `finally`.
+
+<a id="existing-passkey-selection" />
+
+## What PRF protects
+
+The passkey unlocks an independent software root; the program verifies the
+selected PQ signature. An ES256 unlocking passkey does not enroll an ES256 root.
+Secrets temporarily enter JavaScript, so a compromised app can access an unlocked
+key. See [PRF custody and selection](/passkey-grant-keys) for browser capability,
+wrapping and memory boundaries.
+
+Back up ciphertext, salts and binding metadata separately. Passkey sync does not
+back up the root record. Losing the ciphertext or required protector can lose root
+access; root rotation and recovery are not implemented.
+
+Review every active authority as well as the root when requiring PQ signatures
+for all wallet actions. Native Solana authority grants and
+conventional delegates remain independent authorization routes when enrolled.

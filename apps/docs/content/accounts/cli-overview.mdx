@@ -1,0 +1,146 @@
+---
+title: CLI overview
+description: Install the native Vega CLI and understand its commands, flags and deployment boundary.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `vega` to keep an agent's private key on its device and submit actions within
+a passkey-approved wallet grant. The CLI is a standalone Rust binary for macOS
+and Linux. It runs without Bun, Node.js or a repository checkout.
+
+Wallet commands require the compatible wallet program deployment and a funded
+transaction fee payer. The account service currently provisions native wallets
+on offline Localnet. A publicly reachable account site does not mean the wallet
+program is deployed on a public Solana network. Public-network deployment and a
+program audit remain unavailable. The CLI supplies no trading venue integration
+or managed MCP service.
+
+## Install
+
+Run this on the agent's device:
+
+```sh
+curl -fsSL https://vegakey.org/install.sh | sh
+vega --help
+```
+
+The installer selects macOS or Linux and ARM64 or x86-64. On Linux it selects GNU
+or musl from the local environment. The release must contain the selected target;
+the installer rejects unavailable targets instead of substituting another binary.
+It requires `curl` and either `sha256sum` or `shasum`.
+
+The installer checks the downloaded binary against its embedded SHA-256 checksum
+before replacing `vega`. A failed download or checksum leaves the installed binary
+in place. The default destination is `~/.local/bin/vega`. Add `~/.local/bin` to
+`PATH` if the installer asks you to.
+
+These environment variables configure the installer, not CLI wallet commands:
+
+| Variable                 | Default                                                          | Effect                                                           |
+| ------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `VEGA_INSTALL_DIR`       | `$HOME/.local/bin`                                               | Directory containing the installed `vega` binary.                |
+| `VEGA_DOWNLOAD_BASE_URL` | Origin embedded in the installer, normally `https://vegakey.org` | Download origin. The installer's embedded checksums still apply. |
+
+## Shared flags
+
+The CLI has no configuration-file or environment fallback for RPC URLs or payer
+paths. Pass flags after the command as separate arguments: `--flag value`.
+There are no short aliases or `--flag=value` forms. Unknown flags, duplicate flags
+and positional arguments reject. The boolean flags `--no-open`, `--no-wait`,
+`--instructions-stdin`, `--grant-stdin`, `--accounts-stdin` and MCP `--allow-write` take no value. For example, use
+`--no-open`, not `--no-open true`. A standalone `--` is discarded before parsing; it does not end option parsing.
+
+| Flag                | Commands                                  | Contract                                                                                                                                      |
+| ------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--agent <id>`      | All                                       | Select a supported agent ID. Required unless you pass `--key`. Determines the default key path and new key's display name.                    |
+| `--key <path>`      | All                                       | Replace the default `~/.vegakey/agents/<id>.key.json` path. Relative paths resolve from the current directory. Can be used without `--agent`. |
+| `--rpc <url>`       | All except `login`, `init` and `identity` | Required HTTP or HTTPS Solana JSON-RPC endpoint. Its genesis hash must match the grant. No default.                                           |
+| `--payer <path>`    | All except `login`, `init` and `identity` | Required private Solana keypair JSON array, including for read-only commands. No default.                                                     |
+| `--origin <origin>` | All except `login`, `init` and `identity` | Select an exact string from the imported wallet's immutable origin allowlist. Defaults to its first origin. Used in signed assertions.        |
+
+For wallet and agent commands, both `--agent` and `--key` may be set and the explicit
+path wins. MCP requires exactly one of them. The ID must still
+be supported. Selecting an agent ID chooses a local key; it does not verify the
+agent's publisher or grant wallet authority.
+
+The payer file contains exactly 64 integer bytes from 0 through 255: the Ed25519
+private seed followed by its matching public key. It must have file mode `600`.
+The payer pays transaction fees separately from the wallet's approved spending.
+Read-only commands validate the payer file but do not broadcast a transaction.
+
+For the examples, set `RPC_URL` in your shell to the trusted endpoint for the
+grant's deployment and replace the payer path with your private fee-payer file.
+The shell expands `"$RPC_URL"`; the CLI itself does not read that environment
+variable. Selecting another RPC does not migrate a grant.
+
+<a id="command-map"></a>
+
+## Per-command flags
+
+These are the complete supported flags after each command. Every wallet and
+agent command requires `--agent <id>` or `--key <path>`; both are allowed with the
+path taking precedence. All except `agent login`, `agent init` and `agent identity`
+also require `--rpc <url>` and `--payer <path>` and optionally accept
+`--origin <origin>`. Those chain flags reject for login, init and identity.
+Wallet and agent `--help` print shared help before validation; MCP dispatch does
+not accept `mcp serve --help`.
+
+| Command                  | Additional required flags                                                                                                                                                  | Additional optional flags                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `agent login`            | None                                                                                                                                                                       | `--name <name>`, `--account-url <origin>`, `--no-open`, `--timeout <seconds>`, `--no-wait` |
+| `agent init`             | None                                                                                                                                                                       | `--name <name>`                                                                            |
+| `agent import`           | Exactly one of `--grant <path>` and `--grant-stdin`                                                                                                                        | None                                                                                       |
+| `agent activate`         | None                                                                                                                                                                       | None                                                                                       |
+| `status`                 | None                                                                                                                                                                       | None                                                                                       |
+| `wallet`                 | None                                                                                                                                                                       | None                                                                                       |
+| `balance`                | None                                                                                                                                                                       | None                                                                                       |
+| `tokens`                 | `--token-program <spl-token\|token-2022>`                                                                                                                                  | None                                                                                       |
+| `reconcile`              | None                                                                                                                                                                       | None                                                                                       |
+| `transfer`               | `--recipient <address>`, `--amount <SOL>`                                                                                                                                  | None                                                                                       |
+| `transfer-token`         | `--source <token account>`, `--destination <token account>`, `--mint <address>`, `--amount <base units>`, `--decimals <0..255>`, `--token-program <spl-token\|token-2022>` | None                                                                                       |
+| `execute`                | Exactly one of `--instructions <path>` and `--instructions-stdin`                                                                                                          | None                                                                                       |
+| `agent identity`         | Key selector only; no RPC or payer required                                                                                                                                | None                                                                                       |
+| `address-balance`        | `--address <address>`                                                                                                                                                      | None                                                                                       |
+| `signers`, `subaccounts` | None                                                                                                                                                                       | None                                                                                       |
+| `signer`                 | `--signer-address <address>`                                                                                                                                               | None                                                                                       |
+| `subaccount`             | `--subaccount-address <address>`                                                                                                                                           | None                                                                                       |
+| `close-token-accounts`   | `--accounts-stdin`, `--destination <rent recipient>`, `--token-program <spl-token\|token-2022>`                                                                            | None                                                                                       |
+| `mcp serve`              | Exactly one of `--agent <id>` and `--key <path>`, plus `--rpc <url>` and `--payer <path>`                                                                                  | `--origin <origin>`, `--account-url <origin>`, `--allow-write`                             |
+
+Login defaults to opening a browser and waiting up to 900 seconds. Its
+`--timeout` accepts integers from 1 through 900 and cannot accompany `--no-wait`.
+`--name` defaults to the agent's display name or `Agent` with only `--key`.
+`--account-url` defaults to `https://account.vegakey.org`. Execute has no default
+instruction source. MCP exposes status, reconciliation, wallet inspection and balance reads by default; enabling
+write tools requires `--allow-write`. See [login](/cli-login),
+[wallet commands](/cli-wallet) and [MCP configuration](/agent-mcp) for examples.
+
+`--account-url` chooses the login service. `--origin` chooses an exact allowed
+origin for a software proof under an imported grant. Neither flag changes the
+wallet deployment or RPC, and `--origin` cannot add an origin to a grant.
+
+<a id="approval-and-settlement"></a>
+
+## Help and version
+
+```sh
+vega --help
+vega help
+vega status --help
+vega --version
+```
+
+Running `vega` without arguments also prints shared help. Wallet and agent
+commands accept `--help` before wallet validation; `vega agent` alone prints
+command text. Help is shared across commands. Use `vega --help` for MCP;
+`vega mcp serve --help` is unsupported. There are no `-h` or `-V` aliases.
+`--version` must be the only argument and prints the binary package version
+(currently `vega 0.0.0`). Neither help nor version accesses wallet state or the network.
+
+Wallet results and manual login output are JSON. Device login emits
+newline-delimited JSON events. Help and version are plain text. Errors go to
+standard error with exit code `1`.
+
+Start with [agent wallet access](/agent-wallet). Keep the
+[key and login recovery files](/cli-login) and follow
+[transaction recovery](/cli-wallet#recovery) after uncertain submissions.

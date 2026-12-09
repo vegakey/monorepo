@@ -1,0 +1,124 @@
+---
+title: Key storage and login recovery
+description: Create a local agent key and request passkey-approved wallet access.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Create or reuse a key on the agent's device. The default login opens the account
+approval page with a short connection code, waits for your main-passkey approval
+and imports the delivered public grant automatically. Activation remains an
+explicit command. Login does not activate a signer, pay transaction fees or spend.
+
+## Login
+
+[Login command reference](/cli/login) contains flags, defaults and output events.
+Login creates or reuses the selected software P-256 key. Compare the connection
+code and public key in your terminal with the account page before approving.
+Keep the key on its device and wait until login reports `imported`.
+
+Default login uses the trusted account service's device delivery endpoints. The
+verification URL uses `/agents#device=XXXX-XXXX`; the private polling credential
+never enters that URL. Delivery returns a public grant, not an OAuth token.
+`--account-url` selects the account service, separately from the later wallet
+proof origin selected by `--origin`.
+
+### Output and recovery
+
+The private `<key>.login.json` retains the exact challenge, pinned account origin
+and any delivery receipt. Login saves the native binding to `.state.json`, then
+saves the complete delivery receipt, then acknowledges it. Only a successful
+acknowledgement removes `.login.json`. A key already imported without a retained
+delivery emits `already-imported` without creating another request.
+
+Login validates the selected key, canonical binding, policy hash and derived
+addresses before saving the grant. It trusts the configured account service's
+root-approved delivery. Explicit status, activation and execution independently
+check finalized RPC deployment and signer/policy state. See [Wallet commands](/cli-wallet).
+
+Ctrl-C or SIGTERM stops local waiting and releases the wallet lock. An in-flight
+request can take up to five seconds to return. `--timeout` bounds this invocation's
+wait; it does not renew or replace an approval. An unresolved execution journal
+blocks login: [reconcile](/cli/reconcile) first.
+
+| Situation                                                                                  | Recovery                                                                                                                                                |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Timeout, interruption, unavailable service or uncertain delivery                           | Keep the files and rerun the same login command to resume its exact request at the pinned account origin.                                               |
+| `imported` with `acknowledged: false`                                                      | The binding is saved. Rerun login to retry the same delivery receipt.                                                                                   |
+| Confirmed preapproval terminal result: denied, canceled or expired while awaiting approval | Preserve the old key and recovery record. For fresh access, select a new `--key` path and complete fresh review; the CLI has no same-key reset command. |
+| Approval may have committed, or delivery was consumed or expired after approval            | Inspect Grants and recover or revoke that authority before requesting replacement access. A terminal delivery error does not prove no grant exists.     |
+
+Expired and terminal records remain retained; rerunning does not renew them.
+The Rust CLI does not separately display the API's `error.stage`. An unqualified
+`device_expired`, `device_consumed` or `wallet_fresh_approval_required` must not be
+treated as proof that no authority committed. If unsure, inspect Grants and use
+**Check previous grant** for the exact operation. See
+[device delivery errors](/errors#device-approval-delivery).
+
+Only after confirming the previous request ended before approval, or recovering
+or revoking any committed authority, request a fresh identity:
+
+```sh
+vega agent login --key ./replacement.key.json --name "Research agent"
+```
+
+Its parent directory must already exist and the key path must be new. This creates
+a separate identity and a fresh approval request. Keep the old key, `.login.json`
+and `.state.json`; do not delete or rewrite them to unblock login.
+
+### Manual fallback
+
+[Manual delivery](/cli/login#manual-delivery) uses `--no-wait` to print a public
+`/agents#request=…` URL without device API contact or automatic import. After root
+approval, download the public grant, [import it](/cli/import) with RPC and payer,
+then activate explicitly. This mode cannot bypass a retained device login record
+or accompany `--timeout`.
+
+## Init
+
+[Init](/cli/init) exclusively creates a new key and prints its public request;
+it rejects existing files and never opens a browser. Run login with the same key
+afterward to request account review. See its command page for options and output.
+
+## Agent IDs
+
+The native parser accepts these exact IDs. `--agent` has no arbitrary-name form;
+use `--name` to set a display label.
+
+| ID              | Default display name | ID           | Default display name |
+| --------------- | -------------------- | ------------ | -------------------- |
+| `claude`        | Claude               | `codex`      | Codex                |
+| `chatgpt`       | ChatGPT              | `nanocodex`  | Nanocodex            |
+| `vercel-ai-sdk` | Vercel AI SDK        | `cursor`     | Cursor               |
+| `opencode`      | OpenCode             | `copilot`    | GitHub Copilot       |
+| `pi`            | Pi                   | `omp`        | Oh My Pi             |
+| `amp`           | Amp                  | `cline`      | Cline                |
+| `openclaw`      | OpenClaw             | `hermes`     | Hermes               |
+| `grok`          | Grok                 | `kimi`       | Kimi                 |
+| `antigravity`   | Antigravity          | `tact`       | Tact                 |
+| `opencode2`     | OpenCode 2           | `droid`      | Droid                |
+| `prime-agent`   | Prime Agent          | `fx`         | FX                   |
+| `deepseek`      | DeepSeek             | `gemini-cli` | Gemini CLI           |
+| `aider`         | Aider                | `continue`   | Continue             |
+| `kilo-code`     | Kilo Code            | `goose`      | Goose                |
+| `qwen-code`     | Qwen Code            | `other`      | Agent                |
+
+## Private key file
+
+New keys are created exclusively with mode `600`. Existing keys must also have
+mode `600`; symlink files reject. The default agent directory is created with
+mode `700`. Do not share the private key file.
+
+The key format contains exactly these four fields:
+
+```json
+{
+	"version": 1,
+	"name": "Research agent",
+	"publicKey": "BASE64_COMPRESSED_P256_PUBLIC_KEY",
+	"privateKey": "-----BEGIN PRIVATE KEY-----\nPKCS8_P256_PRIVATE_KEY\n-----END PRIVATE KEY-----\n"
+}
+```
+
+This is a shape example, not usable key material. The private key must be PKCS8
+PEM for P-256 and match the public key. After importing a grant, keep the key, adjacent state file and any pending login file
+together for [backup and recovery](/cli-wallet#recovery).

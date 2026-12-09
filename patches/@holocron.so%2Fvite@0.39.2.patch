@@ -1,0 +1,28 @@
+diff --git a/dist/vite-plugin.js b/dist/vite-plugin.js
+index 4dc474ae74b0e6fbc84d0fcf80269a081ebd3ba8..a04d40e6afebddd33119f67ddd806a9552a49de8 100644
+--- a/dist/vite-plugin.js
++++ b/dist/vite-plugin.js
+@@ -904,7 +904,8 @@ export function holocron(options = {}) {
+                         publicDir: publicDirPath,
+                         projectRoot: root,
+                         distDir: cacheDirPath,
+-                        deferProviders: true,
++                        // Keep provider pages in navigation before validating hot-reload links.
++                        deferProviders: false,
+                         customProviders: freshCustomProviders,
+                     });
+                     if (syncResult.providerWatchPaths.length === 0) {
+diff --git a/src/vite-plugin.ts b/src/vite-plugin.ts
+index 15929476ca4472e62d8ea54b37732e87bc7dabc0..2c9631cd2e9f3b284933e2cc734f1a2ea51a78d8 100644
+--- a/src/vite-plugin.ts
++++ b/src/vite-plugin.ts
+@@ -1068,7 +1068,8 @@ export function holocron(options: HolocronPluginOptions = {}): PluginOption {
+             publicDir: publicDirPath,
+             projectRoot: root,
+             distDir: cacheDirPath,
+-            deferProviders: true,
++            // Keep provider pages in navigation before validating hot-reload links.
++            deferProviders: false,
+             customProviders: freshCustomProviders,
+               })
+           if (syncResult.providerWatchPaths.length === 0) {

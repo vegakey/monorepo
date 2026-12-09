@@ -1,0 +1,518 @@
+---
+title: Hosted SDK reference
+description: Hosted passkey clients, exact approvals, agent grants and trusted server APIs.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use the hosted SDK for passkey identity, exact-message approvals, structured
+actions and key-bound service grants. It requires a compatible hosted provider,
+registered application and authenticated backend. Packages are supplied workspace
+artifacts; package registry publication is pending.
+
+Follow [backend authentication and approvals](/backend-authentication) for the
+application route, durable storage and business-action walkthrough.
+
+A `VegakeyApprovalSession` contains a subject and application audience, with no
+Solana address. Its WebAuthn receipt is not an Ed25519 wallet signature. For
+address-bearing providers use [Account provider](/sdk-reference); for delegated
+wallet spending use [wallet sessions](/wallet-session-reference).
+
+## Public entrypoints
+
+| Import | Runtime exports |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@vegakey/sdk/hosted` | `createVegakeyAccounts`, `createVegakeyHostedSession`, `createHostedTransport`, `signVegakeyMessage`, `requestVegakeyApproval`, `createVegakeyGrant` and `VegakeyHostedError` |
+| `@vegakey/sdk` | Also exports the two hosted client factories |
+| `@vegakey/sdk/server` | `createVegakeyApprovalServer`, `createVegakeyApprovalService`, `verifyVegakeyApprovalReceipt`, `canonicalVegakeyAgentAuthorization`, `VegakeyApprovalTransportError` and protocol exports below |
+| `@vegakey/sdk/approvals` | Portable protocol types, `VegakeyApprovalError`, limits, encoders, validators and hashing helpers listed below |
+
+Keep `server` imports on the trusted server. The hosted and protocol browser entrypoints do not import the signing service or Solana runtime. The protocol module has no import-time platform access. Hashing and random-ID helpers require Web Crypto when called.
+
+## Browser factories and options
+
+`createVegakeyAccounts(options)` returns `VegakeyHostedAccounts`: the session client plus `messages`, `approvals` and `grants` namespaces. `createVegakeyHostedSession(options)` returns `VegakeyHostedSession`: just the shared lifecycle and `perform` action interface. Both are synchronous and accept `VegakeyHostedOptions`:
+
+| Option | Type | Required/default and validation |
+| --------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appId` | `string` | Required nonempty registered application ID |
+| `accountOrigin` | `string` | Required exact HTTPS origin of the trusted account host |
+| `backendUrl` | `string` | Required first-party bridge base URL, such as `/api/vegakey`; default transport requires same origin with no credentials, query or fragment |
+| `presentation` | `"popup" \| "redirect"` | Required; no automatic device selection |
+| `transport` | `VegakeyHostedTransport` | Optional custom transport; defaults to first-party browser transport |
+| `timeoutMs` | `number` | Optional positive finite wait limit for interactions and `restore()`; default `120_000` milliseconds |
+| `returnUri` | `string` | Optional; default current page URL. Default transport requires same application origin with no URL credentials. Register the exact URI with the provider |
+
+The session factory omits grant listing; compose it with named helpers for selected
+actions. The convenience factory includes every hosted action.
+
+```ts
+import { createVegakeyAccounts } from "@vegakey/sdk/hosted";
+
+const accounts = createVegakeyAccounts({
+	appId: "deploy-console",
+	accountOrigin: "https://account.example.test",
+	backendUrl: "/api/vegakey",
+	presentation: "popup",
+	returnUri: "https://app.example.test/vegakey/callback",
+	timeoutMs: 120_000,
+});
+
+const signInButton = document.querySelector<HTMLButtonElement>("#sign-in")!;
+signInButton.addEventListener("click", async () => {
+	const result = await accounts.signIn();
+	if ("status" in result) return;
+	document.querySelector("#subject")!.textContent = result.subject;
+});
+
+await accounts.restore();
+```
+
+Supply your configured host/backend in place of these example domains. Launch
+popup interactions directly from user activation. See [React bindings](/react-reference#hosted-identity-bindings).
+
+### Session client methods
+
+Each asynchronous read returns an immutable snapshot. All input fields below are required unless marked optional.
+
+| Method | All inputs | Result and lifecycle |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signIn(input?)` | Optional `{ signal?: AbortSignal }` | `Promise<VegakeyHostedResult<VegakeyApprovalSession>>` |
+| `createAccount(input?)` | Optional `{ signal?: AbortSignal }` | Same result; programmatic compatibility registration helper, not a shared sign-in action |
+| `perform(kind, input?)` | `kind: VegakeyHostedOperationKind`; optional `{ requestId?: string; grantId?: string; signal?: AbortSignal }`, default `{}` | `Promise<VegakeyHostedExchange \| VegakeyHostedRedirect>`; request ID required for message/action/grant creation and grant ID required for revocation |
+| `requests.get(input)` | `{ requestId: string }` | `Promise<Readonly<Record<string, unknown>>>`; backend status view, including authoritative request status |
+| `getCapabilities()` | None | `Promise<VegakeyHostedCapabilities>` |
+| `restore()` | None | `Promise<Readonly<VegakeyApprovalSession> \| null>`; coalesces concurrent calls; completes a redirect callback when present, then reads the backend session |
+| `signOut()` | None | `Promise<void>`; aborts local waiting and clears local session before asking the backend to revoke it |
+| `getState()` | None | Stable `VegakeyHostedState` snapshot |
+| `subscribe(listener)` | `(state: VegakeyHostedState) => void` | Unsubscribe function; does not immediately call the listener |
+| `close()` | None | Idempotent `void`; aborts local waiting, clears local session and operation, closes the client and releases listeners |
+
+`VegakeyHostedOperationKind` is exactly `signIn`, `createAccount`, `signMessage`, `approveAction`, `createGrant` or `revokeGrant`. `perform` is the composable action interface, not a request builder. Create immutable requests on the trusted server first.
+
+| Shared type and field | Type | Meaning |
+| ------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------ |
+| `VegakeyApprovalSession.id` | `string` | Session locator |
+| `.subject` | `string` | Provider subject |
+| `.audience` | `string` | Must equal `appId` |
+| `.createdAt`, `.expiresAt` | `number` | Safe integer Unix milliseconds; expired sessions are not restored |
+| `VegakeyHostedState.session` | `Readonly<VegakeyApprovalSession> \| null` | Starts null |
+| `.operation` | `Readonly<VegakeyHostedOperation> \| null` | Starts null |
+| `.closed` | `boolean` | Starts false |
+| `.isRestoring` | Optional `boolean` | True while restoration is pending; omitted while idle |
+| `VegakeyHostedOperation.id` | `string` | UUID created before opening the host |
+| `.kind` | `VegakeyHostedOperationKind` | Action listed above |
+| `.requestId` | Optional `string` | Bound immutable request |
+| `.grantId` | Optional `string` | Exact grant for revocation |
+| `VegakeyHostedExchange.error` | Optional `{ code: string }` | Provider error; recognized codes become `VegakeyHostedError` |
+| `.session` | Optional `VegakeyApprovalSession \| null` | Projected to the five public session fields |
+| `.receipt` | Optional `VegakeyHostedReceipt` | Alias of protocol receipt below |
+| `.grant` | Optional `VegakeyHostedGrant` | Alias of protocol grant below |
+| `VegakeyHostedRedirect.status` | `"redirecting"` | Navigation is beginning |
+| `.operationId` | `string` | Interactive operation ID |
+| `VegakeyHostedResult<T>` | `T \| VegakeyHostedRedirect` | Every interactive action can return the redirect branch |
+| `VegakeyHostedCapabilities.messages` | `boolean` | Message support |
+| `.actionSchemas` | `readonly string[]` | Available action schema identifiers |
+| `.grants` | `boolean` | Grant support |
+| `.wallet` | `boolean` | Wallet capability; the current hosted authority does not supply it |
+
+Interactive operations and restoration exclude each other with
+`OPERATION_IN_PROGRESS`; concurrent restores share one request. Restoration uses
+`timeoutMs` and publishes `isRestoring: true` until settled. Timeout rejects with
+`OUTCOME_UNKNOWN` and releases local pending state. Sign-out, close and expiry
+invalidate late results; cancellation rejects with `USER_CANCELED` even when an
+injected transport ignores abort. Listener exceptions are ignored.
+
+Close disposes local state without remote sign-out. Sign-out clears local state
+even if remote revocation fails. Timeout and cancellation stop local waiting;
+a remote exchange may already have committed. See [callback recovery](#default-transport-and-callback-flow).
+
+### Messages, actions and grants
+
+The convenience namespaces and named helpers share the same action implementation:
+
+| Convenience method | Named export | All inputs | Result |
+| ----------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `accounts.messages.sign(input)` | `signVegakeyMessage(client, input)` | `client: VegakeyHostedActions`; `input: { requestId: string; signal?: AbortSignal }` | `Promise<VegakeyHostedResult<VegakeyHostedReceipt>>` |
+| `accounts.approvals.request(input)` | `requestVegakeyApproval(client, input)` | Same | Same |
+| `accounts.grants.create(input)` | `createVegakeyGrant(client, input)` | Same | `Promise<VegakeyHostedResult<VegakeyHostedGrant>>` |
+| `accounts.grants.list()` | No standalone helper | None | `Promise<readonly VegakeyHostedGrant[]>` |
+| `accounts.grants.revoke(input)` | No standalone helper | `{ grantId: string; signal?: AbortSignal }` | `Promise<VegakeyHostedResult<VegakeyHostedGrant>>`; interactive provider revocation |
+
+`VegakeyHostedInput` is `{ requestId: string; signal?: AbortSignal }`. `VegakeyHostedActions` requires `perform(kind, input?)` with the signature above. The named helpers fail with `INVALID_RESPONSE` when their expected receipt or grant is absent. The shared session checks receipt request ID and audience; cryptographic verification remains on the server.
+
+Create request IDs on the authenticated backend. Call the named helpers or
+convenience methods directly from a user gesture. The server reloads its stored
+request and expectations before verifying or consuming the receipt.
+
+## Default transport and callback flow
+
+`createHostedTransport(options: VegakeyHostedTransportOptions): VegakeyHostedTransport` is the public transport factory. It accepts all hosted options except `transport`, plus optional `window: Window` and `fetch: typeof fetch` overrides. They default to the current browser window and global fetch. A browser window is required. `VegakeyHostedInteraction` extends `VegakeyHostedOperation` with required `signal: AbortSignal`. The session factory's internal transport omits grant listing; that internal factory and the internal bridge helper are not public package exports.
+
+| Transport method | All inputs | Result |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `interactive(input)` | `id`, `kind`, optional `requestId`, optional `grantId` from `VegakeyHostedOperation` plus required `signal: AbortSignal` | `Promise<VegakeyHostedExchange \| VegakeyHostedRedirect>` |
+| `restore(signal?)` | Optional `AbortSignal` | `Promise<VegakeyApprovalSession \| null>` |
+| `signOut()` | None | `Promise<void>` |
+| `getCapabilities()` | None | `Promise<VegakeyHostedCapabilities>` |
+| `getRequest(requestId)` | `string` | `Promise<Readonly<Record<string, unknown>>>` |
+| `listGrants()` | None | `Promise<readonly VegakeyHostedGrant[]>` |
+
+Requests use same-origin credentials, JSON, `redirect: "error"` and `X-Vegakey-Requested-With: vegakey-sdk`. Paths are relative to `backendUrl`:
+
+| Operation | Bridge request |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Start interaction | `POST /flows`; JSON `appId`, `presentation`, `kind`, `operationId`, `returnUri` and optional `requestId` or `grantId` |
+| Revoke grant | `POST /grants/:grantId/revoke` with the same flow fields |
+| Exchange callback | `POST /flows/:flowId/exchange` with `{ code, state }` |
+| Recover exchange | `GET /flows/:flowId?state=...` |
+| Best-effort cancellation | `POST /flows/:flowId/cancel` with `{}` |
+| Restore session | `GET /session` |
+| Sign out | `POST /sign-out` with `{}` |
+| Read capabilities, request or grants | `GET /capabilities`, `GET /requests/:requestId` or `GET /grants` |
+
+The flow response contains required string `flowId`, `operationId`, `state` and `url`. The operation ID must match and URL origin must equal `accountOrigin`. Popup mode opens a placeholder synchronously, navigates it after flow creation and polls closure every 200ms. Completion accepts only a message from that popup and exact account origin with `{ type: "vegakey:accounts:result", flowId, state, code }`. It exchanges the code through the first-party backend. No receipt or bearer token is trusted from `postMessage`.
+
+Redirect mode returns `{ status: "redirecting", operationId }` and then schedules same-tab navigation. On the return page call `restore()`. If any callback query parameter is present, all three `code`, `state` and `flowId` are required. Successful exchange removes those query parameters with `history.replaceState` before reading the session. A lost exchange response can recover the saved result without redeeming the code twice.
+
+Abort, popup closure, timeout and `close()` stop local waiting. The default transport requests best-effort cancellation. They do not prove that approval, revocation or grant issuance was rolled back. Query `requests.get({ requestId })` and list grants after interruption. Do not execute an application action merely because a popup closed.
+
+### Hosted errors
+
+`new VegakeyHostedError(code, operationId?)` extends `Error`. `name` is `"VegakeyHostedError"`; `message` is the lowercase code with underscores replaced by spaces. The optional operation ID is safe recovery context. `retryable` is true only for `OUTCOME_UNKNOWN`, `USER_CANCELED` and `POPUP_BLOCKED`. Retryable does not mean that retrying a business action is safe without reconciliation.
+
+| Code | Meaning |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| `USER_DENIED` | Explicit decision to deny |
+| `USER_CANCELED` | Local abort, window closure or invalidated local work |
+| `PASSKEY_UNAVAILABLE` | Host cannot perform the required ceremony |
+| `REQUEST_EXPIRED`, `SESSION_EXPIRED` | Relevant server authority expired |
+| `ORIGIN_MISMATCH` | Caller, callback or host origin mismatch |
+| `INVALID_PROOF` | Proof or callback binding failed |
+| `POLICY_DENIED` | Request exceeds policy or ownership |
+| `UNSUPPORTED_CAPABILITY` | Requested feature/schema is unavailable |
+| `OPERATION_IN_PROGRESS` | Another interaction is pending |
+| `OUTCOME_UNKNOWN` | Timeout, transport failure or unrecognized error; reconcile remote state |
+| `CLIENT_CLOSED` | Client was disposed |
+| `INVALID_CONFIGURATION` | Missing/invalid options or required action ID |
+| `INVALID_RESPONSE` | Malformed JSON, session, flow or missing action result |
+| `POPUP_BLOCKED` | Browser did not open the placeholder |
+
+Backend text and arbitrary remote error codes are not reflected to the browser. The bridge recognizes the first nine authority/decision codes in this table through `UNSUPPORTED_CAPABILITY`; unknown failures become `OUTCOME_UNKNOWN`.
+
+## Application server bridge
+
+`createVegakeyApprovalServer(options: VegakeyApprovalServerOptions)` is an authenticated remote client with an optional first-party browser route handler. It calls the configured provider's `/api/v1/approvals/v1` service. It does not create a provider runtime.
+
+| Option | Type | Required/default |
+| ---------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appId` | `string` | Required nonempty registered application ID |
+| `credential` | `string` | Required application secret; sent as server-side bearer authorization |
+| `providerOrigin` | `string` | Required exact HTTPS origin |
+| `fetch` | `typeof fetch` | Optional global fetch override |
+| `appOrigin` | `string` | Optional for remote calls; required exact registered origin for browser bridge |
+| `basePath` | `string` | Optional `/api/vegakey`; begins with `/` and has no query or fragment |
+| `store` | `VegakeyApprovalBridgeStore` | Optional for remote calls; required durable transactional store for browser bridge |
+| `onSession` | `(session: unknown, context: VegakeyApprovalBridgeContext) => void \| Promise<void>` | Optional; called after verified session persistence for the current flow, including recovery. Host validates/projects the identity and maps it to its application user |
+
+Invalid factory configuration throws `TypeError`. Remote non-success responses throw `VegakeyApprovalTransportError`; network and JSON parsing failures can propagate native errors. `new VegakeyApprovalTransportError(code, status?)` takes required `code: string` and optional numeric HTTP status defaulting to `400`. Its message is the code and name is `"VegakeyApprovalTransportError"`.
+
+### Server method inputs
+
+All methods below return promises. Their request, expected, receipt, grant and permit fields are fully enumerated in the protocol tables later on this page.
+
+| Method | All inputs | Result |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `requests.createMessage(input)` | Creation base plus `message: string`, `purpose: string` | `VegakeyApprovalRequest` |
+| `requests.createApproval(input)` | Creation base plus `action: VegakeyApprovalAction` | `VegakeyApprovalRequest` |
+| `requests.createGrant(input)` | Creation base plus `agent: VegakeyApprovalAgent`, `policy: VegakeyApprovalPolicy`, `grantExpiresAt: number` | `VegakeyApprovalRequest` |
+| `requests.get(input)` | `{ requestId: string; subject: string }` | `VegakeyApprovalRequestView` |
+| `requests.cancel(input)` | `{ requestId: string; subject: string }` | Authoritative `VegakeyApprovalRequestView` |
+| `messages.verify(input)` | `{ receipt: VegakeyApprovalReceipt; expected: VegakeyApprovalExpected }` | Remote verified result, runtime value `{ receipt, request }`; static return type is `unknown` |
+| `approvals.verify(input)` | Same | Same historical verification result |
+| `approvals.consume(input)` | `{ requestId: string; receipt: VegakeyApprovalReceipt; expected: VegakeyApprovalExpected; idempotencyKey: string }` | `VegakeyApprovalPermit` |
+| `grants.authorize(proof, expected)` | `VegakeyAgentAuthorizationProof` and `VegakeyAgentAuthorizationExpected` | Remote authorization result below; static return type is `unknown` |
+| `flows.begin(input, context)` | `Record<string, unknown>` flow fields and bridge context below | `VegakeyApprovalFlowNavigation` |
+| `flows.exchange(flowId, input, context)` | `flowId: string`, record containing `code: string`, `state: string` and bridge context | Clean public result record; server token omitted |
+| `flows.get(flowId, context, callbackState?)` | `flowId: string`, bridge context and optional `callbackState: string` | Recovered clean public result record |
+| `handle(request, context)` | Standard `Request` and bridge context | `Response` with no-store/nosniff headers; handles the browser routes above |
+
+There is no remote `requests.createRevoke` or `grants.list` method on this object. The browser route handler exposes interactive grant revocation and authenticated grant listing. The [provider implementation](#provider-implementation) has separate ownership inputs and methods.
+
+`VegakeyApprovalCreateBase` fields are required `subject: string` and `idempotencyKey: string`, optional `expiresAt: number` and optional `context: { wallet: string; network: string }`. Request expiry defaults to service time plus five minutes and is capped at ten minutes. Context is signed request data, not proof of wallet control. Message input is readable text; the service encodes its exact UTF-8 bytes in the immutable request.
+
+`flows.begin` takes the browser flow fields `appId`, `presentation`, `kind`, `operationId`, `returnUri` and optional `requestId` or `grantId`. The bridge replaces `appId` with its configured ID and supplies registered origin, authenticated browser session ID, browser generation, unpredictable state, PKCE challenge and any server-stored provider token. Use the SDK browser transport to construct these calls.
+
+### Bridge authentication and storage
+
+| Type and field | Type | Contract |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `VegakeyApprovalBridgeContext.session` | `VegakeyApprovalBridgeSession` with required `id: string` | Required application session resolved from an authenticated first-party cookie; never from browser JSON |
+| `.csrf` | `boolean` | Required result of host CSRF validation; must be true for mutations |
+| `VegakeyApprovalFlowNavigation.flowId` | `string` | Remote flow ID |
+| `.operationId` | `string` | Browser operation ID |
+| `.state` | `string` | Server-generated callback state |
+| `.url` | `string` | Account-host destination |
+| `VegakeyApprovalBridgeState.browsers` | `Record<string, { token?: string; session?: unknown; generation?: number; flow?: string }>` | Browser-session-keyed identity and durable flow ownership; server only |
+| `.browsers[id].generation` | Optional `number` | Increasing ownership generation; retained after logout |
+| `.browsers[id].flow` | Optional `string` | State of the flow currently allowed to establish identity; omitted after logout |
+| `.flows` | `Record<string, { browser; verifier; state; generation?; expiresAt; exchanged?; result? }>` | Flow records with the types below; no separate `FlowState` type is exported |
+| `.flows[id].browser` | `string` | Authenticated application session binding |
+| `.verifier`, `.state` | `string` | PKCE verifier and unpredictable state; server only |
+| `.generation` | Optional `number` | Browser ownership generation reserved when this flow began |
+| `.expiresAt` | `number` | Local flow recovery deadline, 25 hours after creation |
+| `.exchanged` | Optional `boolean` | Local exchange completion |
+| `.result` | Optional `unknown` | Clean saved result without `sessionToken` |
+
+`VegakeyApprovalBridgeStore.transaction<T>(run: (state: VegakeyApprovalBridgeState) => T | Promise<T>): Promise<T>` must serialize browser and flow state across every process and server instance sharing the store, and durably commit all changes together or roll back on failure. Initialize state as `{ browsers: {}, flows: {} }`. Hold the transaction lock through awaited work and prevent mutable references escaping committed state. Tokens and PKCE verifiers remain on this server.
+
+The bridge reserves a new generation before starting a flow. Only the latest begun flow can establish that browser's identity, including across tabs. Historical exchange and recovery results retain their public receipt data but return `session: null`; they cannot replace or clear a newer browser identity. Logout clears the token and session and retains a generation tombstone before contacting the provider. Keep that tombstone and never reset or reuse its generation for the same browser session ID. A failed logout request leaves the local identity cleared and can be retried without a token. The provider also invalidates app/browser sessions whose exchange response never reached the bridge.
+
+Existing in-flight flows stored without generation ownership must be restarted to establish identity after upgrading. Start a new flow; recovering an older result does not grant it current identity ownership.
+
+`handle` requires the registered request origin, exact `X-Vegakey-Requested-With` header and a resolved session. Non-GET requests also require exact `Origin` and verified CSRF. It returns JSON codes with HTTP status on failure rather than leaking backend text. Missing bridge store produces `BRIDGE_STORE_REQUIRED` with status 503. Missing session produces `SESSION_EXPIRED` with status 401. Invalid browser origin/CSRF produces `ORIGIN_MISMATCH` with status 403. Unmatched routes return 404. Unknown failures become `OUTCOME_UNKNOWN` with status 500.
+
+Exchange and recovery commit the public session before invoking `onSession`. The bridge then checks current ownership and invokes the callback inside a separate serialized store transaction. The callback must not reenter the bridge or its store: it already holds the ownership lock. If the callback fails, the saved remote result can still exist; make identity mapping safe to repeat. Historical results do not invoke this callback. A recovered result does not make authorization-code redemption reusable.
+
+### Consume an exact message
+
+This server factory accepts host dependencies as arguments so no service, store or application identity is implied:
+
+```ts
+import {
+	createVegakeyApprovalServer,
+	type VegakeyApprovalBridgeStore,
+	type VegakeyApprovalReceipt,
+} from "@vegakey/sdk/server";
+
+export function createTermsService(credential: string, store: VegakeyApprovalBridgeStore) {
+	const vegakey = createVegakeyApprovalServer({
+		appId: "deploy-console",
+		credential,
+		providerOrigin: "https://account.example.test",
+		appOrigin: "https://app.example.test",
+		store,
+	});
+	return {
+		bridge: vegakey.handle,
+		create: (subject: string) =>
+			vegakey.requests.createMessage({
+				subject,
+				message: "Accept terms version 3",
+				purpose: "Accept terms",
+				idempotencyKey: `terms-v3:${subject}`,
+			}),
+		consume: (subject: string, requestId: string, receipt: VegakeyApprovalReceipt) =>
+			vegakey.approvals.consume({
+				requestId,
+				receipt,
+				expected: {
+					subject,
+					message: "Accept terms version 3",
+					purpose: "Accept terms",
+				},
+				idempotencyKey: `accept-terms-v3:${subject}`,
+			}),
+	};
+}
+```
+
+Resolve `subject` from your verified identity mapping. Persist the request and expected content before exposing its ID. Consume using those stored values. Durably enqueue the business operation and deduplicate it by `permit.operationId`. A permit authorizes one operation; consumption does not execute that operation or make side effects exactly once.
+
+## Provider implementation
+
+`createVegakeyApprovalService(options: VegakeyApprovalServiceOptions)` from `@vegakey/sdk/server` constructs the in-process authority used by a provider runtime. Applications calling a remote provider use the [application bridge](#application-server-bridge) instead.
+
+| Option | Required contract |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issuer`, `origin`, `rpId`, `keyId` | Required strings; `origin` is an exact HTTPS origin and `rpId` must equal its hostname |
+| `signingKey`, `verificationKey` | Required ES256 `CryptoKey` private signing and public verification keys |
+| `store` | Required `VegakeyApprovalStore`; transactional durable state for sessions, credentials, requests, attempts, consumption, revocation and replay protection |
+| `schemas` | Required `readonly VegakeyApprovalSchema[]`; registered action validation and disclosure |
+| `apps` | Required `readonly { id: string; origins: readonly string[] }[]`; unique app IDs and exact registered origins |
+| `verificationKeys` | Optional `Readonly<Record<string, CryptoKey \| VegakeyP256PublicKey>>` for pinned issuer-key verification; current `keyId` / `verificationKey` is included |
+| `now` | Optional `() => number`; defaults to `Date.now`, returning Unix milliseconds |
+
+The factory returns `{ provider, forApp }`. `provider.sessions` creates, restores and invalidates identity sessions; `provider.credentials` registers and removes trusted credential bindings. Provider ceremony methods load/cancel requests, begin and complete assertions and deny requests. The host must first authenticate the account and establish credential ownership; these in-process inputs are not browser authentication. Credential registration requires a provider-verified public key and binding version.
+
+`forApp({ audience: string, origin: string })` checks the registered application and returns its request, verification, consumption and grant operations. Its service-only request-revocation and grant-listing methods are distinct from the remote bridge's public method table. The service enforces the [protocol fields](#protocol-data-fields), [receipt proof](#receipt-verifier) and [agent authorization](#agent-request-authorization) contracts documented here. The provider runtime still owns HTTP authentication, session/credential enrollment and durable-store implementation; constructing the service does not deploy them.
+
+## Agent request authorization
+
+Hosted policy supports only `account:read` and `transactions:prepare`. Preparation does not authorize signing or sending. Every execution needs proof of possession of the grant's agent P-256 key and trusted expectations derived from the actual request.
+
+| `VegakeyAgentAuthorizationProof` field | Type | Required contract |
+| -------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `grantId` | `string` | Exact active grant |
+| `method` | `string` | Uppercase HTTP method |
+| `target` | `string` | Canonical origin-relative path and query; starts `/`, excludes `//`, fragment and backslash |
+| `bodyDigest` | `string` | Base64url SHA-256 of actual request body, exactly 32 bytes |
+| `timestamp` | `number` | Safe integer Unix milliseconds within 60 seconds of service time |
+| `nonce` | `string` | Fresh base64url 32-byte nonce; unique per grant |
+| `signature` | `string` | Base64url 64-byte ES256/P1363 signature |
+| `scope` | `"account:read" \| "transactions:prepare"` | One allowed grant scope |
+| `resource` | `string` | Exact resource in grant policy |
+| `dataFields` | `string[]` | Unique requested fields, each in the approved allowlist |
+
+`VegakeyAgentAuthorizationExpected` and its alias `VegakeyAgentExecutionExpected` require exactly `method`, `target`, `bodyDigest`, `scope`, `resource` and `dataFields` with the same types. Derive these from actual execution and trusted routing policy, not the supplied proof. Equality includes data-field array order.
+
+`canonicalVegakeyAgentAuthorization(audience, proofWithoutSignature): string` takes a required application audience and every proof field above except `signature`. It returns the domain `vegakey.agent.request/v1`, one NUL separator and canonical JSON of `{ audience, ...proofWithoutSignature }`. Sign those exact UTF-8 bytes with ES256 and SHA-256. This helper does not authenticate the request by itself.
+
+The authorization result contains required `operationId: string`, `grantId: string`, `authorizedAt: number`, `method: string`, `target: string`, `bodyDigest: string`, `scope: string`, `resource: string` and `dataFields: string[]`. No named result type is exported. Authorization checks key proof, audience, session, expiry, revocation, scope, resource and fields before atomically recording nonce use. A reused nonce fails with `REPLAY`. Revocation and authorization share the transaction boundary; work already authorized can finish.
+
+## Receipt verifier
+
+`verifyVegakeyApprovalReceipt(receiptInput, options)` is exported from `@vegakey/sdk/server`. It accepts required `receiptInput: unknown` and `VegakeyApprovalVerificationOptions`:
+
+| Option | Type | Required/default |
+| ---------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `issuer` | `string` | Required exact expected issuer |
+| `audience` | `string` | Required application audience |
+| `origin` | `string` | Required trusted account WebAuthn origin |
+| `rpId` | `string` | Required expected WebAuthn RP ID |
+| `keys` | `Readonly<Record<string, CryptoKey \| VegakeyP256PublicKey>>` | Required pinned issuer keys by `keyId`; no receipt-provided URL lookup |
+| `schemas` | `readonly VegakeyApprovalSchema[]` | Optional `[]`; custom action receipt requires its registered schema |
+| `expected` | `VegakeyApprovalExpected` | Optional; supply server-owned expectations when verifying application content |
+
+Returns `Promise<{ receipt: VegakeyApprovalReceipt; request: VegakeyApprovalRequest }>`. It snapshots input before awaiting, verifies the issuer attestation, canonical request digest, credential proof, RP hash, exact origin, user presence, user verification and chronology. It rejects unsupported versions, extra envelope fields, malformed signatures and mismatched expectations. The verifier does not read live session, request or revocation state and does not compare receipt expiry to current time. Use online `consume` or `grants.authorize` for current authority.
+
+## Protocol data fields
+
+`@vegakey/sdk/approvals` and `@vegakey/sdk/server` export these types. Fields are required unless marked optional. Times are safe integer Unix milliseconds. Protocol text fields normally contain 1 to 512 characters with no controls or bidi override/isolate characters. `VegakeyJson` is null, boolean, safe integer, string, an array of these or a plain object with string keys and these values. No bigint, undefined, sparse arrays, cycles, accessors or symbol keys are accepted.
+
+### Keys, actions, schemas and policy
+
+| Type and field | Type | Contract |
+| ------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `VegakeyP256PublicKey.kty` | `"EC"` | Public JWK only |
+| `.crv` | `"P-256"` | Fixed curve |
+| `.x`, `.y` | `string` | Canonical unpadded base64url, 32 bytes each |
+| `VegakeyApprovalAction.type` | `string` | Lowercase namespaced type matching `^[a-z][a-z0-9]*(?:[.:_-][a-z0-9]+)+$` |
+| `.schemaVersion` | `number` | Positive safe integer |
+| `.resource` | `string` | Exact action target |
+| `.parameters` | `VegakeyJsonObject` | Complete schema-validated JSON parameters |
+| `VegakeyApprovalSchema.type` | `string` | Registered action type |
+| `.version` | `number` | Registered version |
+| `.validate` | `(parameters: VegakeyJsonObject) => boolean` | Must reject unknown fields and invalid values |
+| `.describe` | `(action: VegakeyApprovalAction) => string` | Trusted disclosure of meaningful action facts; valid display text up to 8,192 characters |
+| `VegakeyApprovalPolicy.scopes` | `("account:read" \| "transactions:prepare")[]` | Nonempty unique supported scopes |
+| `.resources` | `string[]` | Nonempty explicit resource allowlist |
+| `.dataFields` | `string[]` | Explicit field allowlist; nonempty for account reads |
+| `VegakeyApprovalAgent.id` | `string` | Agent identity |
+| `.name` | `string` | Display name |
+| `.publicKey` | `VegakeyP256PublicKey` | Proof-of-possession key |
+
+Each policy array has at most 128 unique text values. No wildcard interpretation or implicit renewal is provided. Policy is immutable in a hosted request; narrower access requires a new request.
+
+### Immutable requests and views
+
+| `VegakeyApprovalRequest` field | Type | Contract |
+| ------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `version` | `1` | Exact version |
+| `id` | `string` | Request ID |
+| `nonce` | `string` | Base64url 32 random bytes |
+| `issuer` | `string` | Provider issuer |
+| `audience` | `string` | Application ID |
+| `requestingOrigin` | `string` | Application origin |
+| `subject` | `string` | Bound provider identity |
+| `createdAt`, `expiresAt` | `number` | Expiry after creation, at most ten minutes apart |
+| `context` | Optional `{ wallet: string; network: string }` | Exact signed context when present |
+| `kind` | `"message" \| "action" \| "grant"` | Selects fields below |
+| `message` | `string`, message only | Base64url exact valid UTF-8 bytes, at most 16,384 bytes; service creation accepts plaintext |
+| `purpose` | `string`, message only | Display text up to 1,024 characters |
+| `action` | `VegakeyApprovalAction`, action only | Complete action above |
+| `agent` | `VegakeyApprovalAgent`, grant only | Complete agent above |
+| `policy` | `VegakeyApprovalPolicy`, grant only | Complete immutable policy above |
+| `grantExpiresAt` | `number`, grant only | After request creation and at most 24 hours later; approval also requires it to fit within active session expiry |
+
+`VegakeyApprovalRequestView` contains required `request: VegakeyApprovalRequest` and `status: VegakeyApprovalRequestStatus`, optional `receipt: VegakeyApprovalReceipt`, `grant: VegakeyApprovalGrant` and `permit: VegakeyApprovalPermit`. Canonical request size is capped at 65,536 UTF-8 bytes.
+
+### Receipts and assertions
+
+`VegakeyHostedReceipt` aliases `VegakeyApprovalReceipt`. It contains every `VegakeyApprovalReceiptClaims` field plus `attestation`:
+
+| Receipt field | Type | Meaning |
+| -------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `version` | `1` | Protocol version |
+| `issuer`, `keyId` | `string` | Issuer and pinned attestation-key ID |
+| `requestId`, `requestDigest` | `string` | Exact immutable request ID and base64url domain-separated SHA-256 digest |
+| `subject`, `audience` | `string` | Approved identity and app |
+| `approvedAt`, `expiresAt` | `number` | Approval time and immutable request expiry |
+| `canonicalRequest` | `string` | Complete canonical request JSON |
+| `attemptId` | `string` | One-time ceremony ID |
+| `attemptCreatedAt`, `attemptExpiresAt` | `number` | Ceremony time bounds |
+| `challengeNonce`, `assertionDigest` | `string` | Base64url challenge nonce and assertion digest |
+| `credential.id` | `string` | Exact credential ID |
+| `credential.publicKey` | `VegakeyP256PublicKey` | Public key above |
+| `credential.algorithm` | `"ES256"` | Fixed approval signature algorithm |
+| `credential.bindingVersion` | `number` | Positive active binding version at approval |
+| `rpId`, `origin` | `string` | Trusted account RP and WebAuthn origin |
+| `sessionId` | `string` | Issuing identity session |
+| `proof.type` | `"webauthn"` | Explicit proof type |
+| `proof.assertion` | `WebAuthnAssertionJSON` | Complete assertion below |
+| `attestation` | `string` | Compact ES256 issuer attestation with `alg: "ES256"`, pinned `kid` and `typ: "vegakey-approval+jwt"` |
+
+| `WebAuthnAssertionJSON` field | Type | Contract |
+| ----------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `rawId` | `string` | Equal nonempty canonical base64url credential IDs, decoded size at most 1,024 bytes |
+| `type` | `"public-key"` | Fixed |
+| `authenticatorAttachment` | Optional `"platform" \| "cross-platform"` | Browser attachment hint |
+| `response.clientDataJSON` | `string` | Base64url client data; verifier requires exact `type`, `challenge`, `origin` and optional false `crossOrigin` |
+| `response.authenticatorData` | `string` | Base64url authenticator data; verifier requires exactly 37 bytes, correct RP hash, UP/UV flags and consistent backup flags |
+| `response.signature` | `string` | Base64url DER P-256 signature; verifier converts strict DER to P1363 |
+| `response.userHandle` | Optional `string \| null` | Base64url handle, at most 64 bytes when present |
+| `clientExtensionResults` | Optional `Record<string, never>` | Empty object only; extensions are not enabled |
+
+The shape validator caps each response byte field at 8,192 decoded bytes. Full verification applies the tighter authenticator-data, client-data and signature constraints. Attested credential data and authenticator extensions are not accepted by this assertion verifier.
+
+### Grants, expectations and permits
+
+| Type and field | Type | Meaning |
+| --------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------- |
+| `VegakeyApprovalGrant.id`, `.requestId` | `string` | Grant and original request IDs |
+| `.subject`, `.audience`, `.sessionId` | `string` | Identity, app and issuing session |
+| `.agent` | `VegakeyApprovalAgent` | Named key-bound agent |
+| `.policy` | `VegakeyApprovalPolicy` | Exact approved scopes, resources and fields |
+| `.issuedAt`, `.expiresAt` | `number` | Authority interval |
+| `.revokedAt` | Optional `number` | Revocation time |
+| `VegakeyApprovalExpected.subject` | `string` | Required trusted identity |
+| `.action` | Optional `VegakeyApprovalAction` | Required for an action expectation |
+| `.message`, `.purpose` | Optional `string` | Both required for a message expectation; message is plaintext |
+| `.context` | Optional `{ wallet: string; network: string }` | Must exactly match request presence and content |
+| `VegakeyApprovalPermit.version` | `1` | Exact version |
+| `.operationId` | `string` | Stable execution deduplication ID |
+| `.requestId`, `.requestDigest` | `string` | Bound request |
+| `.subject`, `.audience` | `string` | Bound identity and app |
+| `.authorizedAt` | `number` | Consumption authorization time |
+
+Expected action and message forms are mutually exclusive. Grant requests cannot authorize application actions through `expected`. Wallet context does not establish wallet custody.
+
+## Portable protocol helpers
+
+Every helper in this section is exported from both `@vegakey/sdk/approvals` and `@vegakey/sdk/server`. They have no optional fields beyond the parameters explicitly shown. A failed protocol assertion throws `VegakeyApprovalError`; Web Crypto can also reject unsupported keys or unavailable crypto operations.
+
+| Export and all arguments | Result and defaults |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `new VegakeyApprovalError(code, message)` | `Error` with required `VegakeyApprovalErrorCode`, required `string` message and name `"VegakeyApprovalError"` |
+| `decodeUtf8(value: Uint8Array)` | `string`; fatal UTF-8 decoding |
+| `canonicalVegakeyJson(value: unknown)` | Canonical JSON `string`, RFC 8785 ordering with safe integer numbers and depth at most 64 |
+| `parseVegakeyJson(input: string, maxBytes?: number)` | `VegakeyJson`; default byte cap `65_536`; rejects duplicate keys, invalid Unicode, unsafe numbers and excessive nesting |
+| `encodeBase64Url(bytes: Uint8Array)` | Canonical unpadded base64url `string` |
+| `decodeBase64Url(value: string, max?: number)` | `Uint8Array<ArrayBuffer>`; default decoded cap `131_072`; rejects padding, noncanonical encoding and excess size |
+| `randomVegakeyId()` | Base64url `string` of 32 cryptographically random bytes |
+| `digestVegakeyApprovalRequest(canonicalRequest: string)` | `Promise<string>`; base64url SHA-256 of UTF-8 `vegakey.approval.request/v1`, NUL separator and canonical request |
+| `deriveVegakeyApprovalChallenge(requestDigest: string, challengeNonce: string)` | `Promise<string>`; both inputs decode to exactly 32 bytes. Hashes domain `vegakey.approval.assert/v1`, NUL, digest bytes and nonce bytes |
+| `validateP256PublicKey(value: unknown)` | Asserts exact `VegakeyP256PublicKey` shape and 32-byte coordinates |
+| `publicVegakeyP256Key(key: JsonWebKey)` | Projects and validates `{ kty, crv, x, y }` into `VegakeyP256PublicKey` |
+| `validateVegakeyAction(value: unknown)` | Asserts exact action fields, type syntax, version and JSON parameters; does not select a registered schema |
+| `validateVegakeyPolicy(value: unknown)` | Asserts exact policy fields, array bounds, unique values and supported scopes |
+| `validateVegakeyRequest(value: unknown)` | Asserts exact versioned request, kind-specific fields, byte limits and chronology; does not read live server state |
+| `validateWebAuthnAssertion(value: unknown)` | Asserts exact assertion shape and encoding; not cryptographic verification |
+| `webAuthnDerToP1363(der: Uint8Array)` | 64-byte `Uint8Array<ArrayBuffer>`; strict DER sequence containing two positive minimally encoded nonzero P-256 integers |
+| `escapeVegakeyApprovalText(text: string)` | `string`; validates Unicode and displays unsafe control/bidi characters as literal `\\uXXXX` escapes. Not an HTML sanitizer |
+
+`VEGAKEY_APPROVAL_LIMITS` is frozen and contains `messageBytes: 16_384`, `envelopeBytes: 65_536`, `requestLifetime: 600_000`, `attemptLifetime: 120_000` and `sessionLifetime: 86_400_000`. Lifetimes are milliseconds and are maxima, not all default durations.
+
+`VegakeyApprovalErrorCode` is exactly `INVALID_PROOF`, `INVALID_REQUEST`, `ORIGIN_MISMATCH`, `REQUEST_EXPIRED`, `SESSION_EXPIRED`, `POLICY_DENIED`, `UNSUPPORTED_CAPABILITY`, `USER_DENIED`, `USER_CANCELED`, `REPLAY`, `CONFLICT` or `NOT_FOUND`. Shape, encoding and signature failures usually use `INVALID_PROOF`; malformed canonical input uses `INVALID_REQUEST`. Policy/ownership, expiry, replay, conflicting transitions and missing records use their named codes. These errors do not have a `retryable` property.
+
+Hosted grants authorize service reads and preparation only; use the separate
+[wallet integration](/typescript-sdk) for spending.

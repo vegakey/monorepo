@@ -1,0 +1,105 @@
+---
+title: Wallet client methods
+description: Initialize, activate, read wallet state, send SOL and assess execution.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="passkeywalletclient-properties-and-methods" />
+
+Call these methods on a client from [`createPasskeyWalletClient`](/onchain/create-client).
+Its readonly `walletStateAddress`, `vaultAddress` and `programAddress` are base58 strings.
+The vault holds assets; the wallet state stores the root and replay counters.
+See [recovery](/onchain/transaction-recovery) for submission and cancellation.
+
+## Read-only preflight
+
+`preflight({ authority, instructions, signer?, additionalSigners?, signal? })`
+returns `Promise<PasskeyWalletPreflightAssessment>`. `authority` is the vault;
+`signer` is only the scoped credential's `signerAddress`, `algorithm` and
+`publicKey`, without signing callbacks. The result contains `allowed`, optional
+`reason` and `message`, `permission`, `observedSlot` and `chainTime`.
+It reads finalized state without signing, simulation or broadcast. RPC failures
+can reject rather than becoming policy denials. An allowed assessment is not
+authorization or a budget reservation. Execution must recheck fresh state.
+
+`PasskeyWalletTransactionError` also exposes optional `recovery` metadata with
+`lastValidBlockHeight` and `requiredCommitment`, available through matching
+getters. Retain these with `signature` when an interrupted call reports an
+uncertain submitted transaction. The durable pre-submit intent remains the
+primary recovery record; error metadata can be absent.
+
+## initialize
+
+```ts
+interface PasskeyWalletClient {
+	initialize(signal?: AbortSignal): Promise<void>;
+}
+```
+
+Allocation requires the configured wallet Keypair. An existing account is checked for owner, size, `policy`, bump and root key. The optional `signal` cancels pending client work; it cannot cancel an already submitted transaction.
+
+## activate
+
+```ts
+interface PasskeyWalletClient {
+	activate(signal?: AbortSignal): Promise<string | undefined>;
+}
+```
+
+Returns the activation `signature`, or `undefined` when already active. A missing wallet requires its retained Keypair. This root possession step uses `kind` 9.
+
+## getWalletState
+
+```ts
+interface PasskeyWalletClient {
+    getWalletState(signal?: AbortSignal): Promise<PasskeyWalletStateSnapshot>;
+}
+
+interface PasskeyWalletStateSnapshot {
+    readonly programAddress: string;
+    readonly walletStateAddress: string;
+    readonly genesisHash: string;
+    readonly observedSlot: bigint;
+    readonly nonce: bigint;
+    readonly chainTime: bigint;
+    readonly state: PasskeyWalletState;
+}
+```
+
+The client validates the wallet and reads the Clock sysvar from the same confirmed
+bank snapshot. RPC and validation failures reject. The snapshot records observed
+chain facts; it does not prove possession of an owner or grant credential.
+
+## getBalance
+
+```ts
+interface PasskeyWalletClient {
+	getBalance(): Promise<bigint>;
+}
+```
+
+Returns a bigint balance after checking the deployment and any existing wallet state. This balance belongs to `client.vaultAddress`; it is separate from sponsor funds for rent and fees.
+
+## sendSol
+
+```ts
+interface PasskeyWalletClient {
+	sendSol(input: {
+		recipient: string;
+		amount: string;
+		signal?: AbortSignal | undefined;
+	}): Promise<string>;
+}
+```
+
+`recipient` is a base58 address and `amount` is a positive decimal SOL string with at most nine fractional digits, fitting u64 lamports. Scientific notation, whitespace and noncanonical leading zeros reject. The `recipient` must differ from the vault, wallet state and program. Every call creates a fresh root `authorization` with the observed `nonce` and expiry 300 seconds after RPC block time; it does not use a discovered session key. Returns the confirmed signature.
+
+## requestAirdrop
+
+```ts
+interface PasskeyWalletClient {
+	requestAirdrop(): Promise<string>;
+}
+```
+
+Returns the confirmed faucet signature. Requires a network with a working faucet and does not fund the sponsor. An airdrop without a trustworthy returned `signature` blocks further mutations until the host reconciles the vault.

@@ -1,0 +1,167 @@
+---
+title: Permission policies
+description: Build, normalize, encode and hash canonical V3 permission policies.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="scoped-permission-apis" />
+
+Import these helpers from `@vegakey/sdk/passkey-wallet`. Builders create policy
+requests; [root-approved enrollment](/onchain/execution-and-grants#creategrant)
+establishes authority. [Policy semantics](/program-permissions#scoped-signature-permissions)
+cover supported transfers, budgets, expiry and lasting external rights.
+
+Address inputs accept `PublicKey`, canonical base58 strings or 32-byte `Uint8Array`.
+Builders return copied canonical byte addresses. Unknown and contradictory constraints reject.
+
+## permissions.transfers
+
+```ts
+declare const permissions: Permissions;
+
+interface Permissions {
+	transfers(
+		input: PermissionCommonInput & {
+			nativeSol?:
+				| Exclude<PermissionNative, { kind: "capped" }>
+				| { kind?: "capped"; total: PermissionIntegerInput };
+			tokens?: PermissionTokensInput;
+			recipients?: PermissionRecipientsInput;
+		},
+	): PasskeyWalletPermissionPolicyV3;
+}
+
+export interface PermissionCommonInput {
+	validFrom?: PermissionIntegerInput;
+	validUntil: PermissionIntegerInput;
+	maxTransactions?: PermissionIntegerInput;
+}
+```
+
+Requires `validUntil`; `validFrom` defaults to zero and `maxTransactions` defaults to zero (unlimited). `nativeSol` defaults to denied, `tokens` to none and `recipients` to any. Supply explicit native SOL or exact token budgets to allow transfers. Builders normalize accepted public-key inputs to copied canonical `bytes` and reject unknown or contradictory constraints.
+
+## permissions.trustedPrograms
+
+```ts
+declare const permissions: Permissions;
+
+interface Permissions {
+	trustedPrograms(
+		input: PermissionCommonInput & { rules: readonly PermissionProgramRuleInput[] },
+	): PasskeyWalletPermissionPolicyV3;
+}
+
+export type PermissionProgramRuleInput = Omit<PermissionProgramRule, "program"> & {
+	readonly program: PermissionAddressInput;
+};
+```
+
+Requires `validUntil` and rules. Each rule has program and `instructionPrefix`; prefixes contain zero to eight bytes. Rules are normalized and sorted. This `mode` has no financial cap, and nested CPI or lasting approvals can extend authority beyond the immediate call.
+
+## permissions.fullExecution
+
+```ts
+declare const permissions: Permissions;
+
+interface Permissions {
+	fullExecution(input: PermissionCommonInput): PasskeyWalletPermissionPolicyV3;
+}
+```
+
+Requires `validUntil`; `validFrom` defaults to zero and `maxTransactions` defaults to zero (unlimited). This `mode` has no financial cap. Lasting approvals created during execution can survive grant expiry or revocation. Enrollment still requires explicit root approval.
+
+## sol
+
+```ts
+export function sol(value: number | string | bigint): bigint;
+```
+
+Accepts a number, string or bigint and converts through tokenUnits with nine decimal places. Prefer a plain decimal string to preserve large values. Rejects fractional lamports and amounts outside the unsigned u64 range. This converts units; a transfer `policy` still must choose its permitted amount.
+
+## exactMints
+
+```ts
+export function exactMints(
+	rules: readonly PermissionMintRuleInput[],
+	options: { token2022Profile?: 0 | 1 | 2 } = {},
+): PermissionTokens;
+
+export type PermissionMintRuleInput = Omit<PermissionMintRule, "mint" | "totalRawAmount"> & {
+	readonly mint: PermissionAddressInput;
+	readonly totalRawAmount?: PermissionIntegerInput;
+};
+```
+
+Each rule selects a token program and mint with optional totalRawAmount. Mint addresses accept `PermissionAddressInput` and are normalized to copied `bytes`; positive finite amounts are normalized to bigint. Rules are sorted by token program and mint. `token2022Profile` defaults to 0 and accepts 0, 1 or 2. Final `policy` encoding validates the complete selector.
+
+## allSupportedMints
+
+```ts
+export function allSupportedMints(input: {
+	programs: readonly PermissionTokenProgram[];
+	token2022Profile?: 0 | 1 | 2;
+}): PermissionTokens;
+```
+
+Requires the token `programs` to allow and accepts `token2022Profile` 0, 1 or 2, defaulting to 0. Returns a selector with sorted programs. It grants unlimited raw amounts of supported mints; wrapped SOL is excluded and needs an explicit exact mint rule. Native SOL remains a separate permission.
+
+## owners
+
+```ts
+export function owners(addresses: readonly PermissionAddressInput[]): PermissionRecipients;
+```
+
+Accepts one to eight `PermissionAddressInput` values: PublicKey, canonical base58 string or 32-byte Uint8Array. Returns copied canonical byte addresses, sorted and unique. Duplicate owners reject. These are `recipient` owners rather than token-account addresses.
+
+## compilePasskeyWalletPermissionPolicy
+
+```ts
+export function compilePasskeyWalletPermissionPolicy(
+	policy: PasskeyWalletPermissionPolicy,
+): Promise<{
+	bytes: Uint8Array;
+	hash: Uint8Array;
+	review: {
+		version: 3;
+		mode: PasskeyWalletPermissionPolicy["mode"];
+		validFrom: bigint;
+		validUntil: bigint;
+		maxTransactions: bigint;
+		authority: string;
+		policy: PasskeyWalletPermissionPolicy;
+	};
+}>;
+```
+
+Returns `bytes`, `hash` and review. `review` includes `version`, `mode`, `validFrom`, `validUntil`, `maxTransactions`, authority text and the decoded policy. The `review` identifies gross transfer budgets, financially uncapped trusted `programs` or full execution authority. Compilation performs no root approval, RPC request or grant enrollment.
+
+## encodePasskeyWalletPermissionPolicy
+
+```ts
+export function encodePasskeyWalletPermissionPolicy(
+	policy: PasskeyWalletPermissionPolicy,
+): Uint8Array;
+```
+
+The strict codec expects canonical `policy` structure. Use typed builders for defaults, sorting and address normalization. The common header is `version` u8, `mode` u8, `validFrom` i64, `validUntil` i64 and `maxTransactions` u64, followed by `mode`-specific constraints. Invalid shapes or bounds reject.
+
+## hashPasskeyWalletPermissionPolicy
+
+```ts
+export function hashPasskeyWalletPermissionPolicy(
+	policy: PasskeyWalletPermissionPolicy | Uint8Array,
+): Promise<Uint8Array>;
+```
+
+Accepts a typed `policy` or encoded Uint8Array. Encoded input is decoded and re-encoded before hashing. Returns SHA256(UTF8("vegakey-grant-policy-v1") || canonical `policy` `bytes`), with no separator. The result is a `Uint8Array` `hash`; encode it for display as needed.
+
+## Display a policy hash
+
+{/* docs-example: examples/portable-builders.ts#policyHashHex */}
+
+```ts
+export async function policyHashHex(policy: PasskeyWalletPermissionPolicy): Promise<string> {
+	const hash = await hashPasskeyWalletPermissionPolicy(encodePasskeyWalletPermissionPolicy(policy));
+	return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+```

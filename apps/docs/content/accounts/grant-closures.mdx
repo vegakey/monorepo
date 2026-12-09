@@ -1,0 +1,272 @@
+---
+title: Crank grant closures
+description: Find expired grant policies and reclaim their rent without a wallet signature.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Run an external worker to close expired on-chain grant policies. The worker pays
+the transaction fee. The program returns the policy account's entire SOL balance
+to its wallet vault, including rent originally paid by a sponsor. No root passkey
+or delegate signature is required.
+
+Expiry already prevents execution. Closure reclaims storage; it does not revoke
+an unexpired grant or restore the signer for reuse. The signer record, immutable
+policy pointer and wallet nonce remain unchanged. Signer storage and wallet-wide
+control storage stay allocated. After policy closure, the root can close the
+signer record with root-authorized `closeSigner` (tag 43) to reclaim its rent and
+free the address for a fresh enrollment.
+
+## Before you start
+
+Use a deployment that supports `closeExpiredPolicy`, instruction tag `22`.
+Pin its program address and expected genesis hash in your worker configuration.
+Use the current configured program recorded in the grant's wallet binding.
+
+The examples use `@vegakey/sdk/passkey-wallet` and the SDK-compatible
+`@solana/web3.js` v3 in a Node.js worker. Use a supplied SDK version that exports
+`createPasskeyWalletCloseExpiredPolicyInstruction`. The SDK is currently an
+unpublished workspace package; see [Program clients](/program-clients) for
+availability. Supply an independently funded fee payer. Keep it separate from the
+wallet, signer record, policy and vault accounts.
+
+Your worker owns discovery, scheduling, submission and reconciliation. Hosted
+accounts do not promise automatic cleanup; the CLI has no closure command.
+
+## Find expired policies
+
+Start with a known wallet from your integration. Query the pinned program for
+1,536-byte accounts with discriminator `VGGRT001` and the wallet address at
+offset `16`. The signer address is at bytes `56..88`. Expiry is a little-endian
+signed i64 at bytes `96..104`, in Unix seconds.
+
+Use finalized chain time from the Clock sysvar, not the worker's wall clock.
+A policy qualifies when `chainTime >= validUntil`, including the exact expiry
+second. Revoked policies and policies from an older revocation epoch qualify
+only once they also expire.
+
+This example reads policy accounts and checks the canonical policy PDA.
+Those fields select cleanup candidates; they do not establish executable grant
+authority. The program validates the complete policy and its signer binding
+again when the transaction executes.
+
+```ts
+import { Buffer } from "node:buffer";
+import { Connection, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
+import { derivePasskeyWalletPermissionAddresses } from "@vegakey/sdk/passkey-wallet";
+
+export function createCrankConnection(rpcUrl: string) {
+	return new Connection(rpcUrl, {
+		commitment: "finalized",
+		fetch: async (url, init) => {
+			if (typeof init?.body === "string") {
+				const request = JSON.parse(init.body);
+				if (request.method === "getProgramAccounts") {
+					request.params[1].commitment = "finalized";
+					init = { ...init, body: JSON.stringify(request) };
+				}
+			}
+			return fetch(url, init);
+		},
+	});
+}
+
+export async function findExpiredPolicies(
+	connection: Connection,
+	program: PublicKey,
+	wallet: PublicKey,
+	expectedGenesisHash: string,
+) {
+	if ((await connection.getGenesisHash()) !== expectedGenesisHash) {
+		throw new Error("RPC genesis does not match the configured deployment.");
+	}
+	const policies = await connection.getProgramAccounts(program, {
+		commitment: "finalized",
+		withContext: true,
+		filters: [
+			{ dataSize: 1536 },
+			{
+				memcmp: {
+					offset: 0,
+					bytes: Buffer.from("VGGRT001").toString("base64"),
+					encoding: "base64",
+				},
+			},
+			{ memcmp: { offset: 16, bytes: wallet.toBase58() } },
+		],
+	});
+	const clock = await connection.getAccountInfoAndContext(SYSVAR_CLOCK_PUBKEY, {
+		commitment: "finalized",
+		minContextSlot: policies.context.slot,
+	});
+	if (!clock.value || clock.value.data.length !== 40) {
+		throw new Error("Clock sysvar is unavailable.");
+	}
+	const clockData = clock.value.data;
+	const chainTime = new DataView(
+		clockData.buffer,
+		clockData.byteOffset,
+		clockData.byteLength,
+	).getBigInt64(32, true);
+
+	const candidates: { policy: PublicKey; signer: PublicKey }[] = [];
+	for (const { pubkey, account } of policies.value) {
+		if (!account.owner.equals(program) || account.executable) continue;
+		const data = account.data;
+		if (data.length !== 1536) continue;
+		// Only the current policy encoding can be closed.
+		if (data[256] !== 3) continue;
+		const validUntil = new DataView(data.buffer, data.byteOffset, data.byteLength).getBigInt64(
+			96,
+			true,
+		);
+		if (chainTime < validUntil) continue;
+		const signer = new PublicKey(data.slice(56, 88));
+		const derived = await derivePasskeyWalletPermissionAddresses({
+			programAddress: program.toBytes(),
+			walletAddress: wallet.toBytes(),
+			signerAddress: signer.toBytes(),
+		});
+		if (!pubkey.equals(new PublicKey(derived.policyAddress))) continue;
+		candidates.push({ policy: pubkey, signer });
+	}
+	return candidates;
+}
+```
+
+`createCrankConnection()` keeps finalized commitment explicit for the developer
+RPC gateway. Bound each pass to known wallets; at scale, index creation events
+and re-read candidates at finalized commitment. Account scans may be restricted
+and are not complete historical indexes. Treat failures as errors, not empty lists.
+
+## Submit a closure
+
+Build one top-level tag `22` instruction for each candidate. Its ordered accounts
+are wallet writable, signer readonly, policy writable and vault writable. Derive
+the vault from the wallet under the same program. There is no payload account,
+control account, ES256 precompile or root authorization envelope.
+
+The following function accepts a candidate from the previous example and a
+funded payer. Supply `savePending` to durably retain the signed wire transaction
+and its validity window before any broadcast. This record lets your worker
+reconcile the same transaction after a timeout or restart.
+
+```ts
+import {
+	Connection,
+	Keypair,
+	PublicKey,
+	TransactionInstruction,
+	TransactionMessage,
+	VersionedTransaction,
+} from "@solana/web3.js";
+import {
+	createPasskeyWalletCloseExpiredPolicyInstruction,
+	getPasskeyWalletVaultSeeds,
+} from "@vegakey/sdk/passkey-wallet";
+
+type PendingClosure = {
+	wire: Uint8Array;
+	blockhash: string;
+	lastValidBlockHeight: number | bigint;
+};
+
+export async function closeExpiredPolicy(
+	connection: Connection,
+	payer: Keypair,
+	program: PublicKey,
+	wallet: PublicKey,
+	candidate: { policy: PublicKey; signer: PublicKey },
+	savePending: (pending: PendingClosure) => Promise<void>,
+) {
+	const [vault] = await PublicKey.findProgramAddress(
+		[...getPasskeyWalletVaultSeeds(wallet.toBytes())],
+		program,
+	);
+	const built = createPasskeyWalletCloseExpiredPolicyInstruction({
+		programAddress: program.toBytes(),
+		walletAddress: wallet.toBytes(),
+		signerAddress: candidate.signer.toBytes(),
+		policyAddress: candidate.policy.toBytes(),
+		vaultAddress: vault.toBytes(),
+	});
+	const latest = await connection.getLatestBlockhash("finalized");
+	const instruction = new TransactionInstruction({
+		programId: new PublicKey(built.programAddress),
+		keys: built.accounts.map((account) => ({
+			pubkey: new PublicKey(account.address),
+			isSigner: account.isSigner,
+			isWritable: account.isWritable,
+		})),
+		data: built.data,
+	});
+	const message = new TransactionMessage({
+		payerKey: payer.publicKey,
+		recentBlockhash: latest.blockhash,
+		instructions: [instruction],
+	}).compileToV1Message({
+		computeUnitLimit: 1_400_000,
+		loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
+		priorityFeeLamports: 0n,
+	});
+	const transaction = new VersionedTransaction(message);
+	await transaction.sign([payer]);
+	const wire = transaction.serialize();
+	await savePending({ wire, ...latest });
+	const signature = await connection.sendRawTransaction(wire, {
+		skipPreflight: false,
+		preflightCommitment: "finalized",
+		maxRetries: 0n,
+	});
+	const result = await connection.confirmTransaction({ signature, ...latest }, "finalized");
+	if (result.value.err) {
+		throw new Error(`Closure failed: ${JSON.stringify(result.value.err)}`);
+	}
+	return signature;
+}
+```
+
+Use the same verified connection, program and wallet. The example uses the
+developer deployment's v1 transactions. The payer cannot redirect the refund or
+recover its fee from it. The vault must be System-owned, non-executable and have
+empty data; it may already hold SOL.
+
+## Schedule and recover
+
+Run a bounded pass on your chosen interval. Start with one policy per transaction
+and await finalized success. Track the wallet, policy, signature and outcome in
+your worker's journal. Retain policy snapshots or lifecycle events before closure
+if you need permission history: closed policies disappear from current grant
+discovery.
+
+Two workers can discover the same policy. Closure is not an idempotent instruction:
+the second transaction can fail after the first closes the account. Re-read the
+policy at finalized commitment and omit an absent account from later passes.
+An absent account establishes that no policy storage remains; it does not identify
+which worker closed it.
+
+If submission or confirmation times out, reconcile the retained signature from
+the signed wire before creating another transaction. Check finalized signature
+status with `getSignatureStatuses([signature], { searchTransactionHistory: true })`
+and re-read the policy account. Resend the identical wire only while its blockhash
+remains valid. To classify an unseen transaction as expired, observe a finalized
+block height strictly greater than `lastValidBlockHeight`, then repeat the
+signature-history lookup. A processed or confirmed result stays pending until
+finalized, even after the blockhash expires. Only rebuild after a definitive
+outcome and a fresh state read. Back off on RPC errors or a wallet busy lock.
+Do not retry invalid bindings or an unsupported program as transient errors.
+
+You can batch several tag `22` instructions within transaction size, compute and
+account-lock limits. Every instruction must still have its four exact accounts
+and a readonly signer record. Transactions are atomic: one failed closure rolls
+back every closure in that batch. Re-read and remove closed candidates before
+retrying a failed batch. Serialize work for the same wallet to reduce contention
+on its writable wallet and vault.
+
+Successful cleanup emits `expiredGrantClosed`, lifecycle event kind `18`, with
+the enrollment epoch and observed wallet nonce. Verify the emitting program and
+finalized transaction success before indexing the event as a completed closure.
+
+For root-approved closure before expiry after revocation or epoch invalidation,
+use `closeInactivePolicies` instead. It requires root approval and has a separate
+refund contract. After the policy is closed, root-authorized `closeSigner` (tag 43) can close the associated signer record and refund its rent. See [Grant lifecycle](/grant-lifecycle) and the
+[on-chain SDK reference](/onchain-reference).

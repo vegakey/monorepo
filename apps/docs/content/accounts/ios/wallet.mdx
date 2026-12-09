@@ -1,0 +1,86 @@
+---
+title: Wallet reference
+description: Read the account wallet, send SOL and reconcile retained transfers.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `account.wallet` after [connecting](/ios-sdk#configure-the-client). Wallet actions run on `MainActor`, serialize work, revalidate the live session across network boundaries and publish errors in wallet state. The service prepares/submits transactions; its current wallet bridge requires a local deployment and rejects public Solana clusters.
+
+## getWallet
+
+<a id="get-wallet" />
+
+```swift
+@MainActor func getWallet() async throws -> VegaProgramWallet?
+```
+
+Returns a wallet only when service setup is `.ready`; otherwise returns `nil` and publishes setup status. Validates account, network, RP, origins and the immutable binding. `wallet.address` is the receiving vault; `wallet.walletAddress` is the wallet state account. Use [connectWallet](/ios/account#connect-wallet) to perform or recover setup.
+
+## getBalance
+
+<a id="get-balance" />
+
+```swift
+@MainActor func getBalance() async throws -> String
+```
+
+Requires a ready bound wallet. Returns an exact decimal **lamport** string and validates the response address/network. Keep amounts out of `Double`.
+
+## sendSol
+
+<a id="send-sol" />
+
+```swift
+@MainActor func sendSol(recipient: String, amount: String) async throws -> String
+```
+
+`amount` is decimal **SOL**, with at most nine fractional digits. Requires a ready wallet without pending setup/transfer. Returns the confirmed nonempty signature.
+
+Checks for retained backend transfers before preparing, prompts the exact root credential, and retains the operation ID before sending proof. A timeout, cancellation or lost response may leave an accepted transfer: recover that operation before another send.
+
+## getPendingTransaction
+
+<a id="get-pending-transaction" />
+
+```swift
+@MainActor func getPendingTransaction() async throws -> VegaWalletTransaction?
+```
+
+Requires a ready wallet. Reconciles the retained transfer and returns `operationId`, `status`, `signature`, or `nil` when none exists. A locally retained operation with an absent/awaiting backend row remains uncertain and throws; it does not prove submission failed. Acknowledged terminal operations are suppressed locally.
+
+## resumeTransaction
+
+<a id="resume-transaction" />
+
+```swift
+@MainActor func resumeTransaction(_ operationId: String) async throws -> VegaWalletTransaction
+```
+
+Uses the retained operation ID, not a signature; rejects a different local transfer. Reconciles and polls within configured limits. Returns a confirmed transaction with a signature. Failed settlement throws; inspect `getState().pendingTransaction` for its retained result.
+
+`awaiting` throws `wallet_submission_uncertain` without requesting another approval. Timeout/uncertainty retains recovery state. Cancellation cannot reverse submission.
+
+## acknowledgeTransaction
+
+<a id="acknowledge-transaction" />
+
+```swift
+@MainActor func acknowledgeTransaction(_ operationId: String) async throws
+```
+
+Record the terminal result in your app first. Only confirmed or failed transfers may be acknowledged. The SDK rereads status and requires the same operation ID plus confirmed service acknowledgment before clearing local recovery state. This cannot cancel a pending transfer.
+
+## Observe state
+
+<a id="state" />
+
+```swift
+@MainActor func getState() -> VegaWalletState
+@MainActor func subscribe(_ listener: @escaping @MainActor (VegaWalletState) -> Void)
+    -> @MainActor () -> Void
+@MainActor func resetError()
+```
+
+Wallet subscriptions immediately receive state; call the returned closure to stop. Setup status is `idle`, `unbound`, `pending`, `ready` or `approvalRequired`. `resetError()` clears only the error. See [the recovery example](/ios/session-lifecycle#recover-a-durable-operation).
+
+Source: `ios/Sources/VegakeyAccountCore/VegaWalletClient.swift`.

@@ -1,0 +1,5085 @@
+{
+	"tools": [
+		{
+			"name": "vega_status",
+			"description": "Read finalized grant status and the pending journal summary. Counters and Unix seconds are decimal strings; observedSlot is an integer. remainingTokens has eight slots, with tokenRules indicating active entries. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object"
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"nonce": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"walletNonce": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"sequence": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"controlEpoch": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"enrollmentEpoch": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"grantId": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"maxTransactions": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"remainingTransactions": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"remainingNative": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"remainingNativeLamports": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"chainTime": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"unixTime": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"validFrom": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"validUntil": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"expiresAt": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"signerStatus": {
+										"enum": [
+											"pending",
+											"active",
+											"revoked"
+										]
+									},
+									"policyStatus": {
+										"enum": [
+											"active",
+											"revoked"
+										]
+									},
+									"walletActivated": {
+										"type": "boolean"
+									},
+									"executable": {
+										"type": "boolean"
+									},
+									"policyHash": {
+										"type": "string",
+										"description": "Hex-encoded immutable policy hash."
+									},
+									"mode": {
+										"enum": [
+											"direct-transfers",
+											"trusted-programs"
+										]
+									},
+									"policyVersion": {
+										"type": "integer",
+										"const": 3
+									},
+									"remainingTokens": {
+										"type": "array",
+										"minItems": 8,
+										"maxItems": 8,
+										"items": {
+											"type": "string",
+											"pattern": "^[0-9]+$"
+										}
+									},
+									"tokenRules": {
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 8
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"signerAddress": {
+										"type": "string"
+									},
+									"policyAddress": {
+										"type": "string"
+									},
+									"pendingTransaction": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"signature": {
+														"type": "string"
+													},
+													"kind": {
+														"enum": [
+															"activateSigner",
+															"execute"
+														]
+													}
+												},
+												"required": [
+													"signature",
+													"kind"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"nonce",
+									"walletNonce",
+									"sequence",
+									"controlEpoch",
+									"enrollmentEpoch",
+									"grantId",
+									"maxTransactions",
+									"remainingTransactions",
+									"remainingNative",
+									"remainingNativeLamports",
+									"chainTime",
+									"unixTime",
+									"validFrom",
+									"validUntil",
+									"expiresAt",
+									"signerStatus",
+									"policyStatus",
+									"walletActivated",
+									"executable",
+									"policyHash",
+									"mode",
+									"policyVersion",
+									"remainingTokens",
+									"tokenRules",
+									"observedSlot",
+									"signerAddress",
+									"policyAddress",
+									"pendingTransaction"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"nonce\":\"0\",\"walletNonce\":\"0\",\"sequence\":\"0\",\"controlEpoch\":\"0\",\"enrollmentEpoch\":\"0\",\"grantId\":\"0\",\"maxTransactions\":\"10\",\"remainingTransactions\":\"10\",\"remainingNative\":\"1000000000\",\"remainingNativeLamports\":\"1000000000\",\"chainTime\":\"1900000000\",\"unixTime\":\"1900000000\",\"validFrom\":\"0\",\"validUntil\":\"2000000000\",\"expiresAt\":\"2000000000\",\"signerStatus\":\"active\",\"policyStatus\":\"active\",\"walletActivated\":true,\"executable\":true,\"policyHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"mode\":\"direct-transfers\",\"policyVersion\":3,\"remainingTokens\":[\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\"],\"tokenRules\":0,\"observedSlot\":100,\"signerAddress\":\"11111111111111111111111111111111\",\"policyAddress\":\"11111111111111111111111111111111\",\"pendingTransaction\":null}"
+							}
+						],
+						"structuredContent": {
+							"nonce": "0",
+							"walletNonce": "0",
+							"sequence": "0",
+							"controlEpoch": "0",
+							"enrollmentEpoch": "0",
+							"grantId": "0",
+							"maxTransactions": "10",
+							"remainingTransactions": "10",
+							"remainingNative": "1000000000",
+							"remainingNativeLamports": "1000000000",
+							"chainTime": "1900000000",
+							"unixTime": "1900000000",
+							"validFrom": "0",
+							"validUntil": "2000000000",
+							"expiresAt": "2000000000",
+							"signerStatus": "active",
+							"policyStatus": "active",
+							"walletActivated": true,
+							"executable": true,
+							"policyHash": "0000000000000000000000000000000000000000000000000000000000000000",
+							"mode": "direct-transfers",
+							"policyVersion": 3,
+							"remainingTokens": [
+								"0",
+								"0",
+								"0",
+								"0",
+								"0",
+								"0",
+								"0",
+								"0"
+							],
+							"tokenRules": 0,
+							"observedSlot": 100,
+							"signerAddress": "11111111111111111111111111111111",
+							"policyAddress": "11111111111111111111111111111111",
+							"pendingTransaction": null
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"nonce": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"walletNonce": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"sequence": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"controlEpoch": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"enrollmentEpoch": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"grantId": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"maxTransactions": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"remainingTransactions": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"remainingNative": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"remainingNativeLamports": {
+										"type": "string",
+										"pattern": "^[0-9]+$",
+										"description": "Unsigned integer encoded as a decimal string."
+									},
+									"chainTime": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"unixTime": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"validFrom": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"validUntil": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"expiresAt": {
+										"type": "string",
+										"pattern": "^-?[0-9]+$",
+										"description": "Unix seconds encoded as a decimal string."
+									},
+									"signerStatus": {
+										"enum": [
+											"pending",
+											"active",
+											"revoked"
+										]
+									},
+									"policyStatus": {
+										"enum": [
+											"active",
+											"revoked"
+										]
+									},
+									"walletActivated": {
+										"type": "boolean"
+									},
+									"executable": {
+										"type": "boolean"
+									},
+									"policyHash": {
+										"type": "string",
+										"description": "Hex-encoded immutable policy hash."
+									},
+									"mode": {
+										"enum": [
+											"direct-transfers",
+											"trusted-programs"
+										]
+									},
+									"policyVersion": {
+										"type": "integer",
+										"const": 3
+									},
+									"remainingTokens": {
+										"type": "array",
+										"minItems": 8,
+										"maxItems": 8,
+										"items": {
+											"type": "string",
+											"pattern": "^[0-9]+$"
+										}
+									},
+									"tokenRules": {
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 8
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"signerAddress": {
+										"type": "string"
+									},
+									"policyAddress": {
+										"type": "string"
+									},
+									"pendingTransaction": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"signature": {
+														"type": "string"
+													},
+													"kind": {
+														"enum": [
+															"activateSigner",
+															"execute"
+														]
+													}
+												},
+												"required": [
+													"signature",
+													"kind"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"nonce",
+									"walletNonce",
+									"sequence",
+									"controlEpoch",
+									"enrollmentEpoch",
+									"grantId",
+									"maxTransactions",
+									"remainingTransactions",
+									"remainingNative",
+									"remainingNativeLamports",
+									"chainTime",
+									"unixTime",
+									"validFrom",
+									"validUntil",
+									"expiresAt",
+									"signerStatus",
+									"policyStatus",
+									"walletActivated",
+									"executable",
+									"policyHash",
+									"mode",
+									"policyVersion",
+									"remainingTokens",
+									"tokenRules",
+									"observedSlot",
+									"signerAddress",
+									"policyAddress",
+									"pendingTransaction"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "vega_reconcile",
+			"description": "Settle the local journal from finalized history without broadcasting. pending retains the journal; confirmed or failed records the outcome and clears it. none means no journal remains; lastResult can be null. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object"
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "none"
+											},
+											"lastResult": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"signature": {
+																"type": "string"
+															},
+															"outcome": {
+																"enum": [
+																	"confirmed",
+																	"failed"
+																]
+															}
+														},
+														"required": [
+															"signature",
+															"outcome"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"status",
+											"lastResult"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"enum": [
+													"pending",
+													"confirmed",
+													"failed"
+												]
+											},
+											"signature": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"status",
+											"signature"
+										],
+										"additionalProperties": false
+									}
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"none\",\"lastResult\":null}"
+							}
+						],
+						"structuredContent": {
+							"status": "none",
+							"lastResult": null
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "none"
+											},
+											"lastResult": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"signature": {
+																"type": "string"
+															},
+															"outcome": {
+																"enum": [
+																	"confirmed",
+																	"failed"
+																]
+															}
+														},
+														"required": [
+															"signature",
+															"outcome"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"status",
+											"lastResult"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"enum": [
+													"pending",
+													"confirmed",
+													"failed"
+												]
+											},
+											"signature": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"status",
+											"signature"
+										],
+										"additionalProperties": false
+									}
+								]
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			}
+		},
+		{
+			"name": "vega_wallet",
+			"description": "Inspect the imported public wallet, agent, fee payer and policy. wallet.address is the deposit vault; wallet.walletAddress is the state account. Direct-mode limits do not cap trusted-program spending. Use status for remaining authority. agent.policyBase64 retains complete policy bytes; token2022Profile is the raw integer profile (0, 1 or 2). See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object",
+				"examples": [
+					{}
+				]
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"wallet": {
+										"type": "object",
+										"properties": {
+											"walletAddress": {
+												"type": "string",
+												"description": "Wallet control account address."
+											},
+											"address": {
+												"type": "string",
+												"description": "Public deposit vault address."
+											},
+											"programAddress": {
+												"type": "string"
+											},
+											"genesisHash": {
+												"type": "string"
+											},
+											"domain": {
+												"type": "string"
+											},
+											"publicKey": {
+												"type": "string"
+											},
+											"algorithm": {
+												"enum": [
+													"es256",
+													"ml-dsa-44"
+												]
+											},
+											"rpId": {
+												"type": "string"
+											},
+											"origins": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"network": {
+												"enum": [
+													"localnet",
+													"devnet",
+													"testnet"
+												]
+											}
+										},
+										"required": [
+											"walletAddress",
+											"address",
+											"programAddress",
+											"genesisHash",
+											"domain",
+											"publicKey",
+											"algorithm",
+											"rpId",
+											"origins",
+											"network"
+										],
+										"additionalProperties": false
+									},
+									"agent": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"publicKey": {
+												"type": "string"
+											},
+											"signerAddress": {
+												"type": "string"
+											},
+											"policyAddress": {
+												"type": "string"
+											},
+											"policyHash": {
+												"type": "string"
+											},
+											"policyBase64": {
+												"type": "string",
+												"description": "Canonical base64 encoding of the complete imported policy bytes."
+											}
+										},
+										"required": [
+											"name",
+											"publicKey",
+											"signerAddress",
+											"policyAddress",
+											"policyHash",
+											"policyBase64"
+										],
+										"additionalProperties": false
+									},
+									"policy": {
+										"type": "object",
+										"properties": {
+											"version": {
+												"type": "integer"
+											},
+											"mode": {
+												"enum": [
+													"direct",
+													"trustedPrograms"
+												]
+											},
+											"validFrom": {
+												"type": "string",
+												"pattern": "^-?[0-9]+$"
+											},
+											"validUntil": {
+												"type": "string",
+												"pattern": "^-?[0-9]+$"
+											},
+											"maxTransactions": {
+												"type": "string",
+												"pattern": "^[0-9]+$"
+											},
+											"native": {
+												"type": "object",
+												"properties": {
+													"kind": {
+														"enum": [
+															"denied",
+															"unlimited",
+															"limited"
+														]
+													},
+													"limit": {
+														"type": "string",
+														"pattern": "^[0-9]+$"
+													}
+												},
+												"required": [
+													"kind",
+													"limit"
+												],
+												"additionalProperties": false,
+												"description": "Applies only in direct mode; does not restrict trustedPrograms authority."
+											},
+											"tokens": {
+												"type": "object",
+												"properties": {
+													"selector": {
+														"enum": [
+															"none",
+															"listed",
+															"all"
+														]
+													},
+													"programMask": {
+														"type": "integer",
+														"minimum": 0
+													},
+													"rules": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"tokenProgram": {
+																	"type": "string",
+																	"enum": [
+																		"spl-token",
+																		"token-2022"
+																	]
+																},
+																"mint": {
+																	"type": "string"
+																},
+																"kind": {
+																	"enum": [
+																		"unlimited",
+																		"limited"
+																	]
+																},
+																"limit": {
+																	"type": "string",
+																	"pattern": "^[0-9]+$"
+																}
+															},
+															"required": [
+																"tokenProgram",
+																"mint",
+																"kind",
+																"limit"
+															],
+															"additionalProperties": false
+														}
+													},
+													"token2022Profile": {
+														"type": "integer",
+														"enum": [
+															0,
+															1,
+															2
+														],
+														"description": "Raw on-chain Token-2022 profile. Applies only in direct mode."
+													}
+												},
+												"required": [
+													"selector",
+													"programMask",
+													"rules",
+													"token2022Profile"
+												],
+												"additionalProperties": false,
+												"description": "Applies only in direct mode; does not restrict trustedPrograms authority."
+											},
+											"recipients": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "Applies only in direct mode; does not restrict trustedPrograms authority."
+											},
+											"trustedPrograms": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"programId": {
+															"type": "string"
+														},
+														"dataPrefixBase64": {
+															"type": "string"
+														}
+													},
+													"required": [
+														"programId",
+														"dataPrefixBase64"
+													],
+													"additionalProperties": false
+												}
+											}
+										},
+										"required": [
+											"version",
+											"mode",
+											"validFrom",
+											"validUntil",
+											"maxTransactions",
+											"native",
+											"tokens",
+											"recipients",
+											"trustedPrograms"
+										],
+										"additionalProperties": false,
+										"description": "Configured policy. Native, tokens and recipients apply only in direct mode. Trusted-program authority has no financial cap; direct-rule placeholders do not restrict it."
+									},
+									"origin": {
+										"type": "string"
+									},
+									"payerAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									}
+								},
+								"required": [
+									"wallet",
+									"agent",
+									"policy",
+									"origin",
+									"payerAddress",
+									"observedSlot"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"wallet\":{\"walletAddress\":\"11111111111111111111111111111111\",\"address\":\"11111111111111111111111111111111\",\"programAddress\":\"11111111111111111111111111111111\",\"genesisHash\":\"11111111111111111111111111111111\",\"domain\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=\",\"publicKey\":\"A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\",\"algorithm\":\"es256\",\"rpId\":\"example.com\",\"origins\":[\"https://example.com\"],\"network\":\"localnet\"},\"agent\":{\"name\":\"Agent\",\"publicKey\":\"A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\",\"signerAddress\":\"11111111111111111111111111111111\",\"policyAddress\":\"11111111111111111111111111111111\",\"policyHash\":\"887e75a52229510def2165626597da0a172e051faa28430108466b305744210d\",\"policyBase64\":\"AwAAAAAAAAAAAACUNXcAAAAACgAAAAAAAAACAMqaOwAAAAAAAAAAAAA=\"},\"policy\":{\"version\":3,\"mode\":\"direct\",\"validFrom\":\"0\",\"validUntil\":\"2000000000\",\"maxTransactions\":\"10\",\"native\":{\"kind\":\"limited\",\"limit\":\"1000000000\"},\"tokens\":{\"selector\":\"none\",\"programMask\":0,\"rules\":[],\"token2022Profile\":0},\"recipients\":[],\"trustedPrograms\":[]},\"origin\":\"https://example.com\",\"payerAddress\":\"11111111111111111111111111111111\",\"observedSlot\":100}"
+							}
+						],
+						"structuredContent": {
+							"wallet": {
+								"walletAddress": "11111111111111111111111111111111",
+								"address": "11111111111111111111111111111111",
+								"programAddress": "11111111111111111111111111111111",
+								"genesisHash": "11111111111111111111111111111111",
+								"domain": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+								"publicKey": "A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW",
+								"algorithm": "es256",
+								"rpId": "example.com",
+								"origins": [
+									"https://example.com"
+								],
+								"network": "localnet"
+							},
+							"agent": {
+								"name": "Agent",
+								"publicKey": "A2sX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW",
+								"signerAddress": "11111111111111111111111111111111",
+								"policyAddress": "11111111111111111111111111111111",
+								"policyHash": "887e75a52229510def2165626597da0a172e051faa28430108466b305744210d",
+								"policyBase64": "AwAAAAAAAAAAAACUNXcAAAAACgAAAAAAAAACAMqaOwAAAAAAAAAAAAA="
+							},
+							"policy": {
+								"version": 3,
+								"mode": "direct",
+								"validFrom": "0",
+								"validUntil": "2000000000",
+								"maxTransactions": "10",
+								"native": {
+									"kind": "limited",
+									"limit": "1000000000"
+								},
+								"tokens": {
+									"selector": "none",
+									"programMask": 0,
+									"rules": [],
+									"token2022Profile": 0
+								},
+								"recipients": [],
+								"trustedPrograms": []
+							},
+							"origin": "https://example.com",
+							"payerAddress": "11111111111111111111111111111111",
+							"observedSlot": 100
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"wallet": {
+										"type": "object",
+										"properties": {
+											"walletAddress": {
+												"type": "string",
+												"description": "Wallet control account address."
+											},
+											"address": {
+												"type": "string",
+												"description": "Public deposit vault address."
+											},
+											"programAddress": {
+												"type": "string"
+											},
+											"genesisHash": {
+												"type": "string"
+											},
+											"domain": {
+												"type": "string"
+											},
+											"publicKey": {
+												"type": "string"
+											},
+											"algorithm": {
+												"enum": [
+													"es256",
+													"ml-dsa-44"
+												]
+											},
+											"rpId": {
+												"type": "string"
+											},
+											"origins": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"network": {
+												"enum": [
+													"localnet",
+													"devnet",
+													"testnet"
+												]
+											}
+										},
+										"required": [
+											"walletAddress",
+											"address",
+											"programAddress",
+											"genesisHash",
+											"domain",
+											"publicKey",
+											"algorithm",
+											"rpId",
+											"origins",
+											"network"
+										],
+										"additionalProperties": false
+									},
+									"agent": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"publicKey": {
+												"type": "string"
+											},
+											"signerAddress": {
+												"type": "string"
+											},
+											"policyAddress": {
+												"type": "string"
+											},
+											"policyHash": {
+												"type": "string"
+											},
+											"policyBase64": {
+												"type": "string",
+												"description": "Canonical base64 encoding of the complete imported policy bytes."
+											}
+										},
+										"required": [
+											"name",
+											"publicKey",
+											"signerAddress",
+											"policyAddress",
+											"policyHash",
+											"policyBase64"
+										],
+										"additionalProperties": false
+									},
+									"policy": {
+										"type": "object",
+										"properties": {
+											"version": {
+												"type": "integer"
+											},
+											"mode": {
+												"enum": [
+													"direct",
+													"trustedPrograms"
+												]
+											},
+											"validFrom": {
+												"type": "string",
+												"pattern": "^-?[0-9]+$"
+											},
+											"validUntil": {
+												"type": "string",
+												"pattern": "^-?[0-9]+$"
+											},
+											"maxTransactions": {
+												"type": "string",
+												"pattern": "^[0-9]+$"
+											},
+											"native": {
+												"type": "object",
+												"properties": {
+													"kind": {
+														"enum": [
+															"denied",
+															"unlimited",
+															"limited"
+														]
+													},
+													"limit": {
+														"type": "string",
+														"pattern": "^[0-9]+$"
+													}
+												},
+												"required": [
+													"kind",
+													"limit"
+												],
+												"additionalProperties": false,
+												"description": "Applies only in direct mode; does not restrict trustedPrograms authority."
+											},
+											"tokens": {
+												"type": "object",
+												"properties": {
+													"selector": {
+														"enum": [
+															"none",
+															"listed",
+															"all"
+														]
+													},
+													"programMask": {
+														"type": "integer",
+														"minimum": 0
+													},
+													"rules": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"tokenProgram": {
+																	"type": "string",
+																	"enum": [
+																		"spl-token",
+																		"token-2022"
+																	]
+																},
+																"mint": {
+																	"type": "string"
+																},
+																"kind": {
+																	"enum": [
+																		"unlimited",
+																		"limited"
+																	]
+																},
+																"limit": {
+																	"type": "string",
+																	"pattern": "^[0-9]+$"
+																}
+															},
+															"required": [
+																"tokenProgram",
+																"mint",
+																"kind",
+																"limit"
+															],
+															"additionalProperties": false
+														}
+													},
+													"token2022Profile": {
+														"type": "integer",
+														"enum": [
+															0,
+															1,
+															2
+														],
+														"description": "Raw on-chain Token-2022 profile. Applies only in direct mode."
+													}
+												},
+												"required": [
+													"selector",
+													"programMask",
+													"rules",
+													"token2022Profile"
+												],
+												"additionalProperties": false,
+												"description": "Applies only in direct mode; does not restrict trustedPrograms authority."
+											},
+											"recipients": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "Applies only in direct mode; does not restrict trustedPrograms authority."
+											},
+											"trustedPrograms": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"programId": {
+															"type": "string"
+														},
+														"dataPrefixBase64": {
+															"type": "string"
+														}
+													},
+													"required": [
+														"programId",
+														"dataPrefixBase64"
+													],
+													"additionalProperties": false
+												}
+											}
+										},
+										"required": [
+											"version",
+											"mode",
+											"validFrom",
+											"validUntil",
+											"maxTransactions",
+											"native",
+											"tokens",
+											"recipients",
+											"trustedPrograms"
+										],
+										"additionalProperties": false,
+										"description": "Configured policy. Native, tokens and recipients apply only in direct mode. Trusted-program authority has no financial cap; direct-rule placeholders do not restrict it."
+									},
+									"origin": {
+										"type": "string"
+									},
+									"payerAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									}
+								},
+								"required": [
+									"wallet",
+									"agent",
+									"policy",
+									"origin",
+									"payerAddress",
+									"observedSlot"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "vega_balance",
+			"description": "Read finalized SOL balances for the vault and fee payer as exact lamport strings. Their observedSlot values can differ. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object",
+				"examples": [
+					{}
+				]
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"address": {
+										"type": "string"
+									},
+									"lamports": {
+										"type": "string",
+										"pattern": "^[0-9]+$"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"payer": {
+										"type": "object",
+										"properties": {
+											"address": {
+												"type": "string"
+											},
+											"lamports": {
+												"type": "string",
+												"pattern": "^[0-9]+$"
+											},
+											"observedSlot": {
+												"type": "integer",
+												"minimum": 0
+											}
+										},
+										"required": [
+											"address",
+											"lamports",
+											"observedSlot"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"address",
+									"lamports",
+									"observedSlot",
+									"payer"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"address\":\"11111111111111111111111111111111\",\"lamports\":\"1000000000\",\"observedSlot\":100,\"payer\":{\"address\":\"11111111111111111111111111111111\",\"lamports\":\"10000000\",\"observedSlot\":101}}"
+							}
+						],
+						"structuredContent": {
+							"address": "11111111111111111111111111111111",
+							"lamports": "1000000000",
+							"observedSlot": 100,
+							"payer": {
+								"address": "11111111111111111111111111111111",
+								"lamports": "10000000",
+								"observedSlot": 101
+							}
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"address": {
+										"type": "string"
+									},
+									"lamports": {
+										"type": "string",
+										"pattern": "^[0-9]+$"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"payer": {
+										"type": "object",
+										"properties": {
+											"address": {
+												"type": "string"
+											},
+											"lamports": {
+												"type": "string",
+												"pattern": "^[0-9]+$"
+											},
+											"observedSlot": {
+												"type": "integer",
+												"minimum": 0
+											}
+										},
+										"required": [
+											"address",
+											"lamports",
+											"observedSlot"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"address",
+									"lamports",
+									"observedSlot",
+									"payer"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "vega_tokens",
+			"description": "List finalized vault-owned token accounts for the selected token program. Amounts are exact base-unit strings. Results above 256 accounts fail rather than truncate. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"tokenProgram": {
+						"enum": [
+							"spl-token",
+							"token-2022"
+						],
+						"type": "string"
+					}
+				},
+				"required": [
+					"tokenProgram"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"tokenProgram": "spl-token"
+					},
+					{
+						"tokenProgram": "token-2022"
+					}
+				]
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"address": {
+										"type": "string"
+									},
+									"tokenProgram": {
+										"type": "string",
+										"enum": [
+											"spl-token",
+											"token-2022"
+										]
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"accounts": {
+										"type": "array",
+										"maxItems": 256,
+										"items": {
+											"type": "object",
+											"properties": {
+												"address": {
+													"type": "string"
+												},
+												"mint": {
+													"type": "string"
+												},
+												"amount": {
+													"type": "string",
+													"pattern": "^[0-9]+$"
+												},
+												"decimals": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 255
+												},
+												"state": {
+													"enum": [
+														"initialized",
+														"frozen"
+													]
+												}
+											},
+											"required": [
+												"address",
+												"mint",
+												"amount",
+												"decimals",
+												"state"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"address",
+									"tokenProgram",
+									"observedSlot",
+									"accounts"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"address\":\"11111111111111111111111111111111\",\"tokenProgram\":\"spl-token\",\"observedSlot\":100,\"accounts\":[{\"address\":\"11111111111111111111111111111111\",\"mint\":\"11111111111111111111111111111111\",\"amount\":\"1000000\",\"decimals\":6,\"state\":\"initialized\"}]}"
+							}
+						],
+						"structuredContent": {
+							"address": "11111111111111111111111111111111",
+							"tokenProgram": "spl-token",
+							"observedSlot": 100,
+							"accounts": [
+								{
+									"address": "11111111111111111111111111111111",
+									"mint": "11111111111111111111111111111111",
+									"amount": "1000000",
+									"decimals": 6,
+									"state": "initialized"
+								}
+							]
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"address": {
+										"type": "string"
+									},
+									"tokenProgram": {
+										"type": "string",
+										"enum": [
+											"spl-token",
+											"token-2022"
+										]
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"accounts": {
+										"type": "array",
+										"maxItems": 256,
+										"items": {
+											"type": "object",
+											"properties": {
+												"address": {
+													"type": "string"
+												},
+												"mint": {
+													"type": "string"
+												},
+												"amount": {
+													"type": "string",
+													"pattern": "^[0-9]+$"
+												},
+												"decimals": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 255
+												},
+												"state": {
+													"enum": [
+														"initialized",
+														"frozen"
+													]
+												}
+											},
+											"required": [
+												"address",
+												"mint",
+												"amount",
+												"decimals",
+												"state"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"address",
+									"tokenProgram",
+									"observedSlot",
+									"accounts"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": true
+			},
+			"description": "Read the existing agent's public request: version, saved name and publicKey. Uses no RPC or fee payer and never creates a key. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object",
+				"examples": [
+					{}
+				]
+			},
+			"name": "vega_agent_identity",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"version": {
+										"type": "integer",
+										"const": 1
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"publicKey": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"version",
+									"name",
+									"publicKey"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"version": {
+										"type": "integer",
+										"const": 1
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"publicKey": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"version",
+									"name",
+									"publicKey"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"version\":1,\"name\":\"Agent\",\"publicKey\":\"AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\"}"
+							}
+						],
+						"structuredContent": {
+							"version": 1,
+							"name": "Agent",
+							"publicKey": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW"
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			},
+			"description": "Read an address's finalized SOL balance on the pinned deployment after verifying the imported grant snapshot. Returns exact lamports and observedSlot. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"address": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": [
+					"address"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"address": "egfJXRcJQ5qrcmUJyW318iQrLeGnVKf1nMXWKm1yfop"
+					}
+				]
+			},
+			"name": "vega_address_balance",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"address": {
+										"type": "string"
+									},
+									"lamports": {
+										"type": "string",
+										"pattern": "^[0-9]+$"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									}
+								},
+								"required": [
+									"address",
+									"lamports",
+									"observedSlot"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"address": {
+										"type": "string"
+									},
+									"lamports": {
+										"type": "string",
+										"pattern": "^[0-9]+$"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									}
+								},
+								"required": [
+									"address",
+									"lamports",
+									"observedSlot"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"address\":\"egfJXRcJQ5qrcmUJyW318iQrLeGnVKf1nMXWKm1yfop\",\"lamports\":\"1000000000\",\"observedSlot\":100}"
+							}
+						],
+						"structuredContent": {
+							"address": "egfJXRcJQ5qrcmUJyW318iQrLeGnVKf1nMXWKm1yfop",
+							"lamports": "1000000000",
+							"observedSlot": 100
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			},
+			"description": "List up to 256 finalized signer records for the parent wallet, including native authorities. Rejects duplicate, foreign, malformed or excess records. Discovery grants no authority. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object",
+				"examples": [
+					{}
+				]
+			},
+			"name": "vega_signers",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"signers": {
+										"type": "array",
+										"maxItems": 256,
+										"items": {
+											"type": "object",
+											"properties": {
+												"signerAddress": {
+													"type": "string"
+												},
+												"algorithm": {
+													"type": "string",
+													"enum": [
+														"ml-dsa-44",
+														"es256",
+														"falcon-512",
+														"winternitz",
+														"solana"
+													]
+												},
+												"status": {
+													"type": "string",
+													"enum": [
+														"pending",
+														"active",
+														"revoked",
+														"prepared"
+													]
+												},
+												"policyAddress": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"publicKeyBase64": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"authorityAddress": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											},
+											"required": [
+												"signerAddress",
+												"algorithm",
+												"status",
+												"policyAddress",
+												"publicKeyBase64",
+												"authorityAddress"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"signers"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"signers": {
+										"type": "array",
+										"maxItems": 256,
+										"items": {
+											"type": "object",
+											"properties": {
+												"signerAddress": {
+													"type": "string"
+												},
+												"algorithm": {
+													"type": "string",
+													"enum": [
+														"ml-dsa-44",
+														"es256",
+														"falcon-512",
+														"winternitz",
+														"solana"
+													]
+												},
+												"status": {
+													"type": "string",
+													"enum": [
+														"pending",
+														"active",
+														"revoked",
+														"prepared"
+													]
+												},
+												"policyAddress": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"publicKeyBase64": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												},
+												"authorityAddress": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											},
+											"required": [
+												"signerAddress",
+												"algorithm",
+												"status",
+												"policyAddress",
+												"publicKeyBase64",
+												"authorityAddress"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"signers"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"walletAddress\":\"8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR\",\"observedSlot\":100,\"signers\":[{\"signerAddress\":\"CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8\",\"algorithm\":\"es256\",\"status\":\"active\",\"policyAddress\":\"2URpCySF1Wx2DkJ51s9EqGgxmZ8e3uhSotap959Yqpzy\",\"publicKeyBase64\":\"AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\",\"authorityAddress\":null}]}"
+							}
+						],
+						"structuredContent": {
+							"walletAddress": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+							"observedSlot": 100,
+							"signers": [
+								{
+									"signerAddress": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+									"algorithm": "es256",
+									"status": "active",
+									"policyAddress": "2URpCySF1Wx2DkJ51s9EqGgxmZ8e3uhSotap959Yqpzy",
+									"publicKeyBase64": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW",
+									"authorityAddress": null
+								}
+							]
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			},
+			"description": "Read one finalized signer record for the parent wallet. Missing records return null; foreign or malformed records reject. Discovery grants no authority. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"signerAddress": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": [
+					"signerAddress"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"signerAddress": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8"
+					}
+				]
+			},
+			"name": "vega_signer",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"signer": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"signerAddress": {
+														"type": "string"
+													},
+													"algorithm": {
+														"type": "string",
+														"enum": [
+															"ml-dsa-44",
+															"es256",
+															"falcon-512",
+															"winternitz",
+															"solana"
+														]
+													},
+													"status": {
+														"type": "string",
+														"enum": [
+															"pending",
+															"active",
+															"revoked",
+															"prepared"
+														]
+													},
+													"policyAddress": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
+													"publicKeyBase64": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
+													"authorityAddress": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"required": [
+													"signerAddress",
+													"algorithm",
+													"status",
+													"policyAddress",
+													"publicKeyBase64",
+													"authorityAddress"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"signer"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"signer": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"signerAddress": {
+														"type": "string"
+													},
+													"algorithm": {
+														"type": "string",
+														"enum": [
+															"ml-dsa-44",
+															"es256",
+															"falcon-512",
+															"winternitz",
+															"solana"
+														]
+													},
+													"status": {
+														"type": "string",
+														"enum": [
+															"pending",
+															"active",
+															"revoked",
+															"prepared"
+														]
+													},
+													"policyAddress": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
+													"publicKeyBase64": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "null"
+															}
+														]
+													},
+													"authorityAddress": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"required": [
+													"signerAddress",
+													"algorithm",
+													"status",
+													"policyAddress",
+													"publicKeyBase64",
+													"authorityAddress"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"signer"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"walletAddress\":\"8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR\",\"observedSlot\":100,\"signer\":{\"signerAddress\":\"CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8\",\"algorithm\":\"es256\",\"status\":\"active\",\"policyAddress\":\"2URpCySF1Wx2DkJ51s9EqGgxmZ8e3uhSotap959Yqpzy\",\"publicKeyBase64\":\"AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\",\"authorityAddress\":null}}"
+							}
+						],
+						"structuredContent": {
+							"walletAddress": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+							"observedSlot": 100,
+							"signer": {
+								"signerAddress": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+								"algorithm": "es256",
+								"status": "active",
+								"policyAddress": "2URpCySF1Wx2DkJ51s9EqGgxmZ8e3uhSotap959Yqpzy",
+								"publicKeyBase64": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW",
+								"authorityAddress": null
+							}
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			},
+			"description": "List up to 256 finalized subaccounts, with vault, enabled flag and exact createdNonce. Rejects duplicate, foreign, malformed or excess records. Discovery grants no execution authority. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object",
+				"examples": [
+					{}
+				]
+			},
+			"name": "vega_subaccounts",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"subaccounts": {
+										"type": "array",
+										"maxItems": 256,
+										"items": {
+											"type": "object",
+											"properties": {
+												"subaccountAddress": {
+													"type": "string"
+												},
+												"vaultAddress": {
+													"type": "string"
+												},
+												"enabled": {
+													"type": "boolean"
+												},
+												"createdNonce": {
+													"type": "string",
+													"pattern": "^[0-9]+$"
+												}
+											},
+											"required": [
+												"subaccountAddress",
+												"vaultAddress",
+												"enabled",
+												"createdNonce"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"subaccounts"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"subaccounts": {
+										"type": "array",
+										"maxItems": 256,
+										"items": {
+											"type": "object",
+											"properties": {
+												"subaccountAddress": {
+													"type": "string"
+												},
+												"vaultAddress": {
+													"type": "string"
+												},
+												"enabled": {
+													"type": "boolean"
+												},
+												"createdNonce": {
+													"type": "string",
+													"pattern": "^[0-9]+$"
+												}
+											},
+											"required": [
+												"subaccountAddress",
+												"vaultAddress",
+												"enabled",
+												"createdNonce"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"subaccounts"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"walletAddress\":\"8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR\",\"observedSlot\":100,\"subaccounts\":[]}"
+							}
+						],
+						"structuredContent": {
+							"walletAddress": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+							"observedSlot": 100,
+							"subaccounts": []
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": true
+			},
+			"description": "Read one finalized subaccount's vault, enabled flag and exact createdNonce. Missing records return null; foreign or malformed records reject. Discovery grants no execution authority. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"subaccountAddress": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": [
+					"subaccountAddress"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"subaccountAddress": "ws91DX9HBAAxGW77BZs5FogRDwpRtcUpiLBpKdPTfWu"
+					}
+				]
+			},
+			"name": "vega_subaccount",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"subaccount": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"subaccountAddress": {
+														"type": "string"
+													},
+													"vaultAddress": {
+														"type": "string"
+													},
+													"enabled": {
+														"type": "boolean"
+													},
+													"createdNonce": {
+														"type": "string",
+														"pattern": "^[0-9]+$"
+													}
+												},
+												"required": [
+													"subaccountAddress",
+													"vaultAddress",
+													"enabled",
+													"createdNonce"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"subaccount"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"walletAddress": {
+										"type": "string"
+									},
+									"observedSlot": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"subaccount": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"subaccountAddress": {
+														"type": "string"
+													},
+													"vaultAddress": {
+														"type": "string"
+													},
+													"enabled": {
+														"type": "boolean"
+													},
+													"createdNonce": {
+														"type": "string",
+														"pattern": "^[0-9]+$"
+													}
+												},
+												"required": [
+													"subaccountAddress",
+													"vaultAddress",
+													"enabled",
+													"createdNonce"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"walletAddress",
+									"observedSlot",
+									"subaccount"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"walletAddress\":\"8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR\",\"observedSlot\":100,\"subaccount\":null}"
+							}
+						],
+						"structuredContent": {
+							"walletAddress": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+							"observedSlot": 100,
+							"subaccount": null
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": false,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Create a local agent key with the selected name; return its public request. Fails if the key already exists. Does not enroll or activate authority. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"name": {
+						"description": "Exact saved display name, at most 80 UTF-16 code units. Cannot start with --.",
+						"maxLength": 80,
+						"minLength": 1,
+						"pattern": "^(?!--)(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$",
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"name": "Agent"
+					}
+				]
+			},
+			"name": "vega_agent_init",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"version": {
+										"type": "integer",
+										"const": 1
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"publicKey": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"version",
+									"name",
+									"publicKey"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"version": {
+										"type": "integer",
+										"const": 1
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"publicKey": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"version",
+									"name",
+									"publicKey"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"version\":1,\"name\":\"Agent\",\"publicKey\":\"AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\"}"
+							}
+						],
+						"structuredContent": {
+							"version": 1,
+							"name": "Agent",
+							"publicKey": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW"
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": false,
+				"readOnlyHint": false
+			},
+			"description": "Create or reuse the selected key and return a manual approval link. Does not open a browser, poll, approve or activate. Import the approved public grant separately. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"name": {
+						"description": "Exact saved display name, at most 80 UTF-16 code units. Cannot start with --.",
+						"maxLength": 80,
+						"minLength": 1,
+						"pattern": "^(?!--)(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$",
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"name": "Agent"
+					}
+				]
+			},
+			"name": "vega_agent_login",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "approval-required"
+											},
+											"request": {
+												"type": "object",
+												"properties": {
+													"version": {
+														"type": "integer",
+														"const": 1
+													},
+													"name": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 80
+													},
+													"publicKey": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"version",
+													"name",
+													"publicKey"
+												],
+												"additionalProperties": false
+											},
+											"accountUrl": {
+												"type": "string"
+											},
+											"next": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"status",
+											"request",
+											"accountUrl",
+											"next"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "already-imported"
+											},
+											"next": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"status",
+											"next"
+										],
+										"additionalProperties": false
+									}
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "approval-required"
+											},
+											"request": {
+												"type": "object",
+												"properties": {
+													"version": {
+														"type": "integer",
+														"const": 1
+													},
+													"name": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 80
+													},
+													"publicKey": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"version",
+													"name",
+													"publicKey"
+												],
+												"additionalProperties": false
+											},
+											"accountUrl": {
+												"type": "string"
+											},
+											"next": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"status",
+											"request",
+											"accountUrl",
+											"next"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "already-imported"
+											},
+											"next": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"status",
+											"next"
+										],
+										"additionalProperties": false
+									}
+								]
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"approval-required\",\"request\":{\"version\":1,\"name\":\"Agent\",\"publicKey\":\"AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW\"},\"accountUrl\":\"https://account.vegakey.org/agents#request=%7B%22version%22%3A1%2C%22name%22%3A%22Agent%22%2C%22publicKey%22%3A%22AmsX0fLhLEJH%2BLzm5WOkQPJ3A32BLeszoPShOUXYmMKW%22%7D\",\"next\":\"Review permissions in the account browser, approve, then import the downloaded public grant.\"}"
+							}
+						],
+						"structuredContent": {
+							"status": "approval-required",
+							"request": {
+								"version": 1,
+								"name": "Agent",
+								"publicKey": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW"
+							},
+							"accountUrl": "https://account.vegakey.org/agents#request=%7B%22version%22%3A1%2C%22name%22%3A%22Agent%22%2C%22publicKey%22%3A%22AmsX0fLhLEJH%2BLzm5WOkQPJ3A32BLeszoPShOUXYmMKW%22%7D",
+							"next": "Review permissions in the account browser, approve, then import the downloaded public grant."
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": false,
+				"idempotentHint": true,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			},
+			"description": "Import an inline public grant for the existing key after verifying RPC genesis and finalized state. Rejects unresolved journals. Accepts no paths or private keys; does not activate authority. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"grant": {
+						"additionalProperties": false,
+						"properties": {
+							"name": {
+								"maxLength": 80,
+								"minLength": 1,
+								"type": "string"
+							},
+							"policyAddress": {
+								"maxLength": 8192,
+								"minLength": 1,
+								"type": "string"
+							},
+							"policyBase64": {
+								"maxLength": 8192,
+								"minLength": 1,
+								"type": "string"
+							},
+							"policyHash": {
+								"pattern": "^[0-9a-f]{64}$",
+								"type": "string"
+							},
+							"publicKey": {
+								"maxLength": 44,
+								"minLength": 44,
+								"type": "string"
+							},
+							"signerAddress": {
+								"maxLength": 8192,
+								"minLength": 1,
+								"type": "string"
+							},
+							"version": {
+								"const": 1,
+								"type": "integer"
+							},
+							"wallet": {
+								"additionalProperties": false,
+								"properties": {
+									"address": {
+										"maxLength": 8192,
+										"minLength": 1,
+										"type": "string"
+									},
+									"algorithm": {
+										"enum": [
+											"es256",
+											"ml-dsa-44"
+										],
+										"type": "string"
+									},
+									"domain": {
+										"maxLength": 44,
+										"minLength": 44,
+										"type": "string"
+									},
+									"genesisHash": {
+										"maxLength": 8192,
+										"minLength": 1,
+										"type": "string"
+									},
+									"network": {
+										"enum": [
+											"localnet",
+											"devnet",
+											"testnet"
+										],
+										"type": "string"
+									},
+									"origins": {
+										"items": {
+											"maxLength": 8192,
+											"minLength": 1,
+											"type": "string"
+										},
+										"maxItems": 8,
+										"minItems": 1,
+										"type": "array",
+										"uniqueItems": true
+									},
+									"programAddress": {
+										"maxLength": 8192,
+										"minLength": 1,
+										"type": "string"
+									},
+									"publicKey": {
+										"maxLength": 1752,
+										"minLength": 44,
+										"type": "string"
+									},
+									"rpId": {
+										"maxLength": 8192,
+										"minLength": 1,
+										"type": "string"
+									},
+									"walletAddress": {
+										"maxLength": 8192,
+										"minLength": 1,
+										"type": "string"
+									}
+								},
+								"required": [
+									"walletAddress",
+									"address",
+									"programAddress",
+									"genesisHash",
+									"domain",
+									"publicKey",
+									"algorithm",
+									"rpId",
+									"origins",
+									"network"
+								],
+								"type": "object"
+							}
+						},
+						"required": [
+							"version",
+							"name",
+							"publicKey",
+							"signerAddress",
+							"policyAddress",
+							"policyBase64",
+							"policyHash",
+							"wallet"
+						],
+						"type": "object"
+					}
+				},
+				"required": [
+					"grant"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"grant": {
+							"name": "Agent",
+							"policyAddress": "2URpCySF1Wx2DkJ51s9EqGgxmZ8e3uhSotap959Yqpzy",
+							"policyBase64": "AwAKAAAAAAAAAOgDAAAAAAAACgAAAAAAAAAC9AEAAAAAAAABAQEABwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcCvAIAAAAAAAAAAAA=",
+							"policyHash": "73418609a00b5bb7d8f4e80d0442ee42a1f8eda483247b17d258bde8049c671a",
+							"publicKey": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW",
+							"signerAddress": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
+							"version": 1,
+							"wallet": {
+								"address": "egfJXRcJQ5qrcmUJyW318iQrLeGnVKf1nMXWKm1yfop",
+								"algorithm": "es256",
+								"domain": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+								"genesisHash": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+								"network": "devnet",
+								"origins": [
+									"https://account.example.com"
+								],
+								"programAddress": "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi",
+								"publicKey": "AmsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKW",
+								"rpId": "example.com",
+								"walletAddress": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+							}
+						}
+					}
+				]
+			},
+			"name": "vega_agent_import",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "imported"
+									},
+									"signerAddress": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"status",
+									"signerAddress"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						]
+					},
+					"isError": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "imported"
+									},
+									"signerAddress": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"status",
+									"signerAddress"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				],
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"imported\",\"signerAddress\":\"CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8\"}"
+							}
+						],
+						"structuredContent": {
+							"status": "imported",
+							"signerAddress": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8"
+						},
+						"isError": false
+					}
+				]
+			}
+		},
+		{
+			"name": "vega_agent_activate",
+			"description": "Requires --allow-write. Activate the pending signer with possession proof; fees may apply. An already active signer returns active with a null signature. Reconcile any submitted activation. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {},
+				"required": [],
+				"type": "object"
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "active"
+											},
+											"signature": {
+												"type": "null"
+											}
+										},
+										"required": [
+											"status",
+											"signature"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "submitted"
+											},
+											"signature": {
+												"type": "string",
+												"description": "Submitted transaction signature. This is not confirmation."
+											},
+											"next": {
+												"const": "Run vega reconcile before another mutation."
+											}
+										},
+										"required": [
+											"status",
+											"signature",
+											"next"
+										],
+										"additionalProperties": false
+									}
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"active\",\"signature\":null}"
+							}
+						],
+						"structuredContent": {
+							"status": "active",
+							"signature": null
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "active"
+											},
+											"signature": {
+												"type": "null"
+											}
+										},
+										"required": [
+											"status",
+											"signature"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"status": {
+												"const": "submitted"
+											},
+											"signature": {
+												"type": "string",
+												"description": "Submitted transaction signature. This is not confirmation."
+											},
+											"next": {
+												"const": "Run vega reconcile before another mutation."
+											}
+										},
+										"required": [
+											"status",
+											"signature",
+											"next"
+										],
+										"additionalProperties": false
+									}
+								]
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			}
+		},
+		{
+			"name": "vega_transfer",
+			"description": "Requires --allow-write. Transfer SOL under the imported policy; fees apply. amount is a positive decimal SOL string. Reconcile submitted or uncertain results before another mutation. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"amount": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					},
+					"recipient": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": [
+					"recipient",
+					"amount"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"recipient": "11111111111111111111111111111111",
+						"amount": "0.001"
+					}
+				]
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"submitted\",\"signature\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"next\":\"Run vega reconcile before another mutation.\"}"
+							}
+						],
+						"structuredContent": {
+							"status": "submitted",
+							"signature": "1111111111111111111111111111111111111111111111111111111111111111",
+							"next": "Run vega reconcile before another mutation."
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			}
+		},
+		{
+			"name": "vega_transfer_token",
+			"description": "Requires --allow-write. TransferChecked between existing token accounts under the policy. amount is a positive u64 base-unit string; destination is a token account. Mint decimals are checked. Does not create accounts or supply extra extension accounts. Returns the execute result; reconcile after submission. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"amount": {
+						"maxLength": 20,
+						"pattern": "^[1-9][0-9]{0,19}$",
+						"type": "string"
+					},
+					"decimals": {
+						"maximum": 255,
+						"minimum": 0,
+						"type": "integer"
+					},
+					"destination": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					},
+					"mint": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					},
+					"source": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					},
+					"tokenProgram": {
+						"enum": [
+							"spl-token",
+							"token-2022"
+						],
+						"type": "string"
+					}
+				},
+				"required": [
+					"source",
+					"destination",
+					"mint",
+					"amount",
+					"decimals",
+					"tokenProgram"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"source": "11111111111111111111111111111111",
+						"destination": "11111111111111111111111111111111",
+						"mint": "11111111111111111111111111111111",
+						"amount": "1000000",
+						"decimals": 6,
+						"tokenProgram": "spl-token"
+					}
+				]
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"submitted\",\"signature\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"next\":\"Run vega reconcile before another mutation.\"}"
+							}
+						],
+						"structuredContent": {
+							"status": "submitted",
+							"signature": "1111111111111111111111111111111111111111111111111111111111111111",
+							"next": "Run vega reconcile before another mutation."
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			}
+		},
+		{
+			"name": "vega_execute",
+			"description": "Requires --allow-write. Execute an atomic instruction array under the policy; spending, external allowances and fees may result. Use canonical addresses and base64 data. Transaction-size and policy limits still apply. Reconcile after submission. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"instructions": {
+						"items": {
+							"additionalProperties": false,
+							"properties": {
+								"dataBase64": {
+									"maxLength": 1368,
+									"type": "string"
+								},
+								"keys": {
+									"items": {
+										"additionalProperties": false,
+										"properties": {
+											"isSigner": {
+												"type": "boolean"
+											},
+											"isWritable": {
+												"type": "boolean"
+											},
+											"pubkey": {
+												"maxLength": 8192,
+												"minLength": 1,
+												"type": "string"
+											}
+										},
+										"required": [
+											"pubkey",
+											"isSigner",
+											"isWritable"
+										],
+										"type": "object"
+									},
+									"maxItems": 32,
+									"type": "array"
+								},
+								"programId": {
+									"maxLength": 8192,
+									"minLength": 1,
+									"type": "string"
+								}
+							},
+							"required": [
+								"programId",
+								"keys",
+								"dataBase64"
+							],
+							"type": "object"
+						},
+						"maxItems": 255,
+						"minItems": 1,
+						"type": "array"
+					}
+				},
+				"required": [
+					"instructions"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"instructions": [
+							{
+								"programId": "11111111111111111111111111111111",
+								"keys": [],
+								"dataBase64": ""
+							}
+						]
+					}
+				]
+			},
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"submitted\",\"signature\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"next\":\"Run vega reconcile before another mutation.\"}"
+							}
+						],
+						"structuredContent": {
+							"status": "submitted",
+							"signature": "1111111111111111111111111111111111111111111111111111111111111111",
+							"next": "Run vega reconcile before another mutation."
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			},
+			"annotations": {
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			}
+		},
+		{
+			"annotations": {
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": true,
+				"readOnlyHint": false
+			},
+			"description": "Requires --allow-write. Close 1–16 selected empty vault-owned token accounts. Requires a trusted-program policy allowing CloseAccount; direct transfers reject. Rent destination must differ from vault and sources. Simulation checks authority and extensions. Reconcile after submission. See [MCP reference](/mcp-reference).",
+			"inputSchema": {
+				"additionalProperties": false,
+				"properties": {
+					"accounts": {
+						"items": {
+							"maxLength": 8192,
+							"minLength": 1,
+							"type": "string"
+						},
+						"maxItems": 16,
+						"minItems": 1,
+						"type": "array",
+						"uniqueItems": true
+					},
+					"destination": {
+						"maxLength": 8192,
+						"minLength": 1,
+						"type": "string"
+					},
+					"tokenProgram": {
+						"enum": [
+							"spl-token",
+							"token-2022"
+						],
+						"type": "string"
+					}
+				},
+				"required": [
+					"accounts",
+					"destination",
+					"tokenProgram"
+				],
+				"type": "object",
+				"examples": [
+					{
+						"accounts": [
+							"gBxS1f6uyyGPuW5MzGBukidSb71jdsCb5fZaoSzULE5"
+						],
+						"destination": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+						"tokenProgram": "spl-token"
+					}
+				]
+			},
+			"name": "vega_close_token_accounts",
+			"outputSchema": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 1,
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"const": "text"
+								},
+								"text": {
+									"type": "string",
+									"description": "JSON serialization of structuredContent."
+								}
+							},
+							"required": [
+								"type",
+								"text"
+							],
+							"additionalProperties": false
+						}
+					},
+					"structuredContent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						],
+						"description": "Native command result on success or an error object on failure."
+					},
+					"isError": {
+						"type": "boolean",
+						"description": "False for native success. True for native command failure or rate limiting."
+					}
+				},
+				"required": [
+					"content",
+					"structuredContent",
+					"isError"
+				],
+				"additionalProperties": false,
+				"examples": [
+					{
+						"content": [
+							{
+								"type": "text",
+								"text": "{\"status\":\"submitted\",\"signature\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"next\":\"Run vega reconcile before another mutation.\"}"
+							}
+						],
+						"structuredContent": {
+							"status": "submitted",
+							"signature": "1111111111111111111111111111111111111111111111111111111111111111",
+							"next": "Run vega reconcile before another mutation."
+						},
+						"isError": false
+					}
+				],
+				"oneOf": [
+					{
+						"properties": {
+							"isError": {
+								"const": false
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"const": "submitted"
+									},
+									"signature": {
+										"type": "string",
+										"description": "Submitted transaction signature. This is not confirmation."
+									},
+									"next": {
+										"const": "Run vega reconcile before another mutation."
+									}
+								},
+								"required": [
+									"status",
+									"signature",
+									"next"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					{
+						"properties": {
+							"isError": {
+								"const": true
+							},
+							"structuredContent": {
+								"type": "object",
+								"properties": {
+									"error": {
+										"type": "string",
+										"description": "Sanitized native failure or tool rate-limit message."
+									}
+								},
+								"required": [
+									"error"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				]
+			}
+		}
+	]
+}

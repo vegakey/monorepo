@@ -1,0 +1,102 @@
+---
+title: Signing and key storage
+description: Create, reopen and use a passkey-unlocked local wallet credential.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `VegaPasskeySoftwareSigner` for custom wallet keys. For the standard account-service flow, start with [Connect an iOS wallet](/ios-sdk#configure-the-client).
+
+## Algorithms and custody
+
+PRF software signing supports ES256, ML-DSA-44, Falcon-512 and delegate-only rotating Winternitz. Optional Secure Enclave signing supports ES256 only. See [provider custody and algorithm sizes](/ios/signing).
+
+## Create and retain a credential
+
+Run on `MainActor` with an enrolled, pinned PRF-capable passkey. `window` and `enrolledCredentialID` are host values:
+
+```swift
+import AuthenticationServices
+import Foundation
+import Vegakey
+
+let client = try VegaPasskeyClient(
+    relyingPartyID: "account.example.com",
+    expectedOrigin: "https://account.example.com",
+    provider: ApplePasskeyProvider(presentationAnchor: { window })
+)
+let signer = try VegaPasskeySoftwareSigner(
+    client: client,
+    credentialID: enrolledCredentialID,
+    keychainService: "com.example.app.vega.prf"
+)
+let credential = try await signer.createCredential(
+    algorithm: .falcon512,
+    scope: "genesis/program/wallet/signer",
+    purpose: .walletRoot
+)
+let publicMetadata = try JSONEncoder().encode(credential)
+// Host durably saves publicMetadata and enrolls credential.publicKey
+// through the program's authorized enrollment flow.
+```
+
+Creation does not enroll the public key. For a delegate use `purpose: .delegate`; follow [Grant lifecycle](/ios/grant-lifecycle). Retain complete public metadata; creating another credential generates a different key.
+
+## Reopen, approve, and normalize
+
+After restart, rebuild the same client/signer with the same passkey, RP, origin and Keychain service, then decode the saved metadata:
+
+```swift
+let credential = try JSONDecoder().decode(
+    VegaSigningCredential.self, from: savedPublicMetadata
+)
+// Host validates and retains preparedRequestID, preparedChallenge,
+// preparedAuthorizationKind, scope, expiry, wallet and session first.
+let assertion = try await signer.approveWalletChallenge(
+    preparedChallenge,
+    credential: credential,
+    scope: credential.scope,
+    relyingPartyID: "account.example.com",
+    origin: "https://account.example.com",
+    authorizationKind: preparedAuthorizationKind,
+    currentWinternitzPublicKey: finalizedWinternitzPublicKey
+)
+let wireSignature = try await signer.normalizeSignature(
+    assertion.signature, algorithm: credential.algorithm
+)
+// Host callback; not an SDK transaction client:
+try await submitPrepared(preparedRequestID, assertion, wireSignature)
+```
+
+The prepared values, saved metadata and submission callback belong to your host. Pass `nil` for `finalizedWinternitzPublicKey` except for Winternitz. Before prompting/submitting, check cancellation, current login generation and exact reviewed operation. Retain its ID for reconciliation.
+
+`approveWalletChallenge` takes a 32-byte authorization digest. Preserve assertion bytes and normalize ES256 DER signatures for wire submission. Synthetic wallet proofs are never account authentication. See [the signing method contract](/ios/signing#approve-wallet-challenge).
+
+## Local storage and unlock
+
+Each create/sign opens a fresh PRF ceremony. Encrypted device-only records do not sync with browser keys or supply device-loss recovery. Software secrets enter process memory. See [the custody contract](/ios/signing#prf-init) and [custom storage requirements](/ios/signing#storage).
+
+## Winternitz retry and recovery
+
+An identical retry can return a retained proof. `recoveryRequired` after a burn-before-proof crash needs owner recovery/removal; never reuse the burned key. See [the complete recovery contract](/ios/signing#winternitz-recovery).
+
+## Other providers
+
+For hardware ES256 custody:
+
+```swift
+let hardware = try VegaSecureEnclaveSigner(
+    keychainService: "com.example.app.vega.hardware"
+)
+// Same createCredential / approveWalletChallenge / normalizeSignature APIs.
+```
+
+For direct software storage with explicit memory consent:
+
+```swift
+let direct = try VegaSoftwareSigner(
+    keychainService: "com.example.app.vega.software",
+    consent: .allowPrivateKeysInProcess
+)
+```
+
+Both share the credential/proof methods above. See [provider constructors and constraints](/ios/signing#hardware-init). Keep their storage paths separate from PRF records.

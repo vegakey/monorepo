@@ -1,0 +1,43 @@
+---
+title: import
+sidebarToc: false
+description: Validate and save an approved public grant for an existing agent key.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Import the public grant downloaded after approval. Default [login](/cli/login) imports delivery automatically; use this command for manual delivery. Import does not broadcast or activate a signer.
+
+## Usage
+
+Set `RPC_URL` to the grant deployment's trusted RPC and replace the payer path with your private fee-payer file. See [shell setup](/cli-overview#shared-flags).
+
+```sh
+vega agent import --agent claude --grant ./vegakey-agent-grant.json --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+```
+
+## Options
+
+Requires a key selector (`--agent <id>` or `--key <path>`), `--rpc <url>` and a private mode-600 `--payer <path>`. Optional `--origin` defaults to the first immutable wallet origin. See [shared flags and parser rules](/cli-overview#shared-flags).
+
+| Option           | Required or default      | Description                                                                             |
+| ---------------- | ------------------------ | --------------------------------------------------------------------------------------- |
+| `--grant <path>` | Exactly one grant source | Public grant JSON downloaded after approval. Regular file no larger than 131,072 bytes. |
+
+`--grant-stdin` takes no value and reads the same public binding from bounded stdin instead of `--grant`. Select exactly one source; MCP uses stdin internally and accepts the grant object inline.
+
+The selected key must match the grant's compressed P-256 public key. Import verifies canonical policy bytes and hash, derived addresses, immutable wallet identity, origin list and finalized signer/policy state on the matching RPC genesis. Keep the downloaded binding intact. The CLI accepts only canonical V3 direct-transfer and trusted-program policies. Transaction counts must be from 1 through `u64::MAX - 1`. Full-execution policies reject.
+
+Import can validate token, recipient and program rules beyond the account form's narrower choices, including an empty trusted-program prefix. Generic CLI import does not impose the account service's 30-day approval cap. The grant must still match its canonical policy and finalized chain state. Accepted wallet network labels are `localnet`, `devnet` and `testnet`; that parser support does not supply a public program deployment.
+
+## Output and recovery
+
+```json
+{
+	"status": "imported",
+	"signerAddress": "SIGNER_ACCOUNT_ADDRESS"
+}
+```
+
+One key can retain one imported binding. Reimporting the same grant is allowed after any pending signed journal is reconciled. An unresolved journal blocks import without changing it. A different binding rejects; select a separate key for another grant. The adjacent `<key>.state.json` stores the public binding and recovery state. Keep it with the key.
+
+Continue with [activate](/cli/activate). A downloaded grant alone does not prove possession or activate spending authority. See the [grant file contract](/cli-wallet#grant-file), including the required conversion from device HTTP delivery to the exact native binding.

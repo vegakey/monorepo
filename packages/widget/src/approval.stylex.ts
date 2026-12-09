@@ -1,0 +1,46 @@
+import * as stylex from "@stylexjs/stylex";
+import { tokens } from "../../design-system/src/tokens.stylex";
+
+export const approvalStyles = stylex.create({
+	card: {
+		width: "100%",
+		maxWidth: 416,
+		marginInline: "auto",
+		padding: tokens["--vegakey-space-3"],
+		display: "grid",
+		gap: tokens["--vegakey-space-3"],
+		backgroundColor: tokens["--vegakey-bg"],
+		color: tokens["--vegakey-text"],
+		borderRadius: tokens["--vegakey-radius-xl"],
+		fontFamily: tokens["--vegakey-font-family"],
+		fontSize: 16,
+		lineHeight: "24px",
+		overflowWrap: "anywhere",
+	},
+	intro: { display: "grid", gap: tokens["--vegakey-space-1"] },
+	title: { margin: 0, fontSize: 24, fontWeight: 500, lineHeight: "32px" },
+	copy: { margin: 0 },
+	muted: { margin: 0, color: tokens["--vegakey-muted"] },
+	panel: {
+		margin: 0,
+		padding: tokens["--vegakey-space-2"],
+		borderRadius: tokens["--vegakey-radius-md"],
+		backgroundColor: tokens["--vegakey-surface"],
+		display: "grid",
+		gap: tokens["--vegakey-space-2"],
+		minWidth: 0,
+	},
+	row: { display: "grid", gap: tokens["--vegakey-space-half"] },
+	label: { color: tokens["--vegakey-muted"], fontSize: 14, lineHeight: "20px" },
+	value: { margin: 0, minWidth: 0 },
+	payload: {
+		margin: 0,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		fontFamily: "inherit",
+		fontSize: 15,
+		lineHeight: "24px",
+	},
+	actions: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: tokens["--vegakey-space-1"] },
+	button: { minHeight: 48, borderRadius: tokens["--vegakey-radius-md"] },
+});

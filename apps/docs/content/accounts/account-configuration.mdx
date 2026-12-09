@@ -1,0 +1,212 @@
+---
+title: Account configuration
+description: Connect a trusted identity service to the web account surface.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Choose a cookie identity adapter for account-service sign-in, or a provider
+client for a custom address-bearing session. Then mount the account surface.
+For browser delegated spending, start with [Connect a wallet](/typescript-sdk).
+
+For hosted sign-in with an application backend and exact approvals, follow
+[backend authentication and approvals](/backend-authentication).
+
+## Native account and wallet flow
+
+Supply `emailAuth` and `requestedPermissions`, then complete sign-in and dismiss
+from `onAuthenticated`. Follow [Sign in](/sign-in) for passkey/email authentication.
+Grants and wallet actions require separate approval.
+
+`registerPasskeyAccount()` returns the confirmed user and enrolled credential ID
+without connecting a wallet. `createPasskeyAccount()` combines registration and
+wallet setup. Choose the helper matching the action the person approved.
+
+For separate setup, call `createAccountWalletService().connect()` with the confirmed
+identity and exact enrolled credential ID. It reconfirms the account and obtains
+a fresh native assertion. `getWallet({ expectedIdentity, signal })` reads a ready
+binding; `asWallet(binding, expectedIdentity)` supplies balance, receive and SOL
+transfer operations.
+
+Retain the enrollment result for the separate connection gesture:
+
+```ts
+import { registerPasskeyAccount, createAccountWalletService } from "@vegakey/widget";
+
+type Registration = Awaited<ReturnType<typeof registerPasskeyAccount>>;
+type WalletService = ReturnType<typeof createAccountWalletService>;
+```
+
+{/* docs-example: examples/identity-and-wallet.ts#registerIdentity,connectRegisteredWallet */}
+
+```ts
+export function registerIdentity(
+	signal: AbortSignal,
+	fetcher: Parameters<typeof registerPasskeyAccount>[1],
+): Promise<Registration> {
+	return registerPasskeyAccount({ signal }, fetcher);
+}
+
+export function connectRegisteredWallet(
+	service: WalletService,
+	registration: Registration,
+	signal: AbortSignal,
+) {
+	return service.connect({
+		expectedIdentity: registration.user,
+		credentialId: registration.credentialId,
+		signal,
+	});
+}
+```
+
+A cookie identifies the account; each transfer still needs wallet authorization. Resume interrupted setup with the same credential.
+
+<a id="configure-a-grant-review" />
+
+## Add the account UI
+
+Use `VegakeyAccountSurface` in a first-party dialog. This example shows identity permissions before authentication and closes after the cookie identity is confirmed:
+
+```tsx
+import "@vegakey/design-system/styles.css";
+import "@vegakey/widget/styles.css";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+	getVegakeyAccountRounding,
+	VegakeyAccountButton,
+	VegakeyAccountPermission,
+	VegakeyAccountSurface,
+	type EmailAuthAdapter,
+	type VegakeyEmailUser,
+} from "@vegakey/widget";
+
+const buttonStyle = { radius: "md", size: "md", variant: "solid" } as const;
+const rounding = getVegakeyAccountRounding(buttonStyle);
+
+export function AccountEntry({
+	adapter,
+	onAuthenticated,
+	requestingOrigin,
+}: {
+	adapter: EmailAuthAdapter;
+	onAuthenticated(user: VegakeyEmailUser): void;
+	requestingOrigin: string;
+}) {
+	const dialog = useRef<HTMLDialogElement>(null);
+	const [open, setOpen] = useState(false);
+	const active = useRef(false);
+	const close = useCallback(() => {
+		active.current = false;
+		setOpen(false);
+	}, []);
+
+	useLayoutEffect(() => {
+		const element = dialog.current;
+		if (!element) return;
+		if (open && !element.open) element.showModal();
+		if (!open && element.open) element.close();
+	}, [open]);
+
+	return (
+		<main data-vegakey-design-system>
+			<VegakeyAccountButton
+				label="Sign in"
+				appearance={buttonStyle}
+				aria-expanded={open}
+				onClick={() => {
+					active.current = true;
+					setOpen(true);
+				}}
+			/>
+			<dialog
+				ref={dialog}
+				aria-label="Account"
+				style={rounding.style}
+				onCancel={(event) => {
+					event.preventDefault();
+					close();
+				}}
+				onClose={() => {
+					if (!dialog.current?.open) close();
+				}}
+			>
+				{open && (
+					<VegakeyAccountSurface
+						emailAuth={adapter}
+						mode="sign-in"
+						buttonStyle={buttonStyle}
+						requestingOrigin={requestingOrigin}
+						requestingAppName="Your app"
+						requestedPermissions={[
+							VegakeyAccountPermission.UserId,
+							VegakeyAccountPermission.Email,
+							VegakeyAccountPermission.Name,
+						]}
+						onAuthenticated={(user) => {
+							if (!active.current) return;
+							close();
+							onAuthenticated(user);
+						}}
+						onClose={close}
+						onDeny={close}
+					/>
+				)}
+			</dialog>
+		</main>
+	);
+}
+```
+
+Render this example in the browser. Closing must unmount the surface to invalidate pending local work. Close, Deny, Escape and native dialog closure all retire this owner; reopening mounts a fresh flow. The completion guard delivers the application callback once. A remote operation already accepted can still complete, so reconcile its status before retrying. The host owns dialog styling, focus return and client disposal. A popup can render the same surface at your app origin, but clients do not share session state automatically between documents.
+
+See [button styling](/button-styling) for appearance. Use `mode="account"` for provider account management and [Connect agent](/pages#connect-agent) for the native setup or provider scope-review paths.
+
+For explicit access review, follow [Sign in](/sign-in#production-authentication-and-approval).
+Supply trusted requesting-app data and derive `grantDetails` from the exact policy,
+using the [field types and units](/sdk-enums#grant-fields).
+
+<a id="programmatic-authentication-apis" />
+
+<a id="request-scoped-access" />
+
+<a id="keep-authority-with-the-provider" />
+
+## Configure the client
+
+Alternative: use this path when your integration supplies its own address-bearing `VegakeyAccountSession`.
+
+Pass your `VegakeyAccountProvider` and `VegakeyPasskeyAdapter` implementations to
+`createVegakeyAccountClient({ provider, passkeys })`.
+
+An identity provider implements `beginPasskey`, `completePasskey` and `signOut`. Add optional `restoreSession` for silent restoration and `grantAgentAccess`, `listAgentGrants` and `revokeAgentAccess` when the provider supports grants. Unsupported grant operations reject with `UNSUPPORTED_CAPABILITY`. See the [provider contract](/sdk-reference#provider-contract). The provider verifies ceremonies and authenticates each protected request. A session ID passed by the SDK is context, never proof of authority. Keep authorization tokens and credentials inside the provider integration.
+
+The passkey adapter implements `create(challenge)` and `get(challenge)`. It decodes the provider-specific `challenge.options` and returns the credential representation your service expects.
+
+If your service sends standard WebAuthn JSON options and accepts `credential.toJSON()` responses, use the browser adapter:
+
+```ts
+import {
+	createBrowserPasskeyAdapter,
+	createVegakeyAccountClient,
+	type VegakeyAccountProvider,
+} from "@vegakey/sdk";
+
+export function configureBrowserAccounts(provider: VegakeyAccountProvider) {
+	return createVegakeyAccountClient({
+		provider,
+		passkeys: createBrowserPasskeyAdapter(),
+	});
+}
+```
+
+This adapter requires a secure context and native WebAuthn JSON support. It requests required user verification. Supply a compatible adapter for browsers without that support. The service still verifies the credential. See the [provider reference](/sdk-reference) for authentication and grant methods.
+
+## Own the client lifecycle
+
+Call `restore()` explicitly, or use `VegakeyAccountsProvider` for shared React
+state. Observe `getState()` / `subscribe()` and disable duplicate authentication
+while restoring. Call `signOut()` for remote invalidation and `close()` when
+retiring the client. Handle failed remote sign-out even after local state clears.
+The [provider reference](/sdk-reference) owns session validation, optional grants
+and recovery; the [React reference](/react-reference#address-bearing-accounts)
+owns provider and hook behavior.

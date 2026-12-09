@@ -1,0 +1,121 @@
+---
+title: Verification status
+description: What the wallet helper proofs establish, how evidence is checked and where trust remains.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="verification-method-and-evidence" />
+
+Four verification units retain successful proof receipts covering **nine Rust
+helper functions used by the wallet program**. They establish exact contracts for
+transfer checks, budget updates, byte comparisons and authorization fields.
+
+The complete wallet is **not formally proved**. The completed results cover
+individual helpers. Connecting them to account selection, signature validation,
+policy enforcement and transaction execution remains open. An independent security
+audit is separate evidence and is not supplied by these helper proofs.
+
+## What is verified
+
+Each unit captures the production Rust used by Vega and checks it against a
+separate Lean specification. The claims quantify over all inputs admitted by
+that specification and the execution model. Reference-based helpers require
+valid Rust references, initialized bytes and the model's alignment and aliasing
+conditions. Their proofs include normal return and termination within that model.
+
+| Unit | Checked production behavior | Boundary of the result |
+| --- | --- | --- |
+| `transfer-grant-checks` — four helpers | A transfer fits exactly when the source has enough balance and the destination cannot overflow. Supplied before/after balances must show the exact debit and credit. The signer and policy statuses must both be active, and the enrolled epoch must equal the current epoch. The supplied sequence must match, and the sequence and wallet nonce must have room to advance. | These are checks on supplied numbers and statuses. They do not establish which accounts supplied them, execute a transfer or update the nonce. |
+| `grant-budget` — `charge_budget` | A finite accepted charge subtracts the exact amount and changes only the counter's eight bytes. Rejection and unlimited use preserve all entry memory. | The caller must select the correct counter, charge every required operation and publish the correct account bytes. |
+| `grant-byte-equality` — `equal_range` | Returns true exactly when both requested ranges fit and their bytes match. Invalid ranges return false, including an invalid start for an empty range. Caller memory is unchanged. | Correct comparison does not establish that the caller selected the intended program ID, mint, recipient or instruction prefix. |
+| `auth-binding` — three helpers | Constructs the exact logical authorization header fields. Key comparison accepts exactly a 32-byte enrolled key equal to all 32 runtime-key bytes. Action comparison requires at least 32 bytes with a matching signer prefix; activation requires exactly 32 bytes. Caller memory is unchanged. | These helpers do not select the intended wallet or domain, hash the complete action, verify a signature or establish runtime signer privilege. |
+
+For example, the transfer checker accepts source/destination balances of `10` and
+`20`, an amount of `3`, and resulting balances of `7` and `23`. The proof establishes
+the exact arithmetic relation for every admitted input. Proving that those
+observations came from the intended vault and recipient, around the intended
+transfer, requires the account and execution proofs that remain open. The direct
+transfer balance contract also does not describe the broader effects intentionally
+allowed by trusted-program and full-execution grants.
+
+There are also mathematical batch-budget theorems: arbitrary lists of specified
+charges conserve finite budgets, preserve unlimited counters and support staged
+publication. These establish properties of the defined charge model. They do not
+prove that the production Rust batch loop visits every call, chooses the right
+budget lane, charges exactly once or commits the correct state.
+
+## Work still awaiting verification
+
+| Target | Current status |
+| --- | --- |
+| `root-nonce` | The classifier and nonce/deadline contract have changed since the successful capture. Updated proof candidates need fresh capture, proof checking and kernel replay. The old receipt does not verify current Rust. |
+| `policy-checks` | Validity-window and stored-counter checks have changed, including the selected root set. Current-source verification remains pending. |
+| `grant-policy` | Supporting lemmas exist, but the six public policy helpers have no completed combined proof or successful selected-unit receipt. The separate byte-equality proof covers only its private helper. |
+
+The complete execution proof must connect decoding and account/PDA identity to
+the selected authority, domain, signatures, nonce, expiry, revocation and policy.
+It must then establish the exact outgoing calls and privileges, counter and nonce
+writes, lock handling, post-transfer observations and error propagation.
+
+The first planned complete path is a native-authority, single-call direct SOL
+transfer. That composition theorem remains open. Separate helper theorems do not
+automatically compose into a proof of this path. Regression and adversarial runtime
+tests exercise concrete cases and provide additional evidence; they do not replace
+the missing universal proof.
+
+## How the evidence is checked
+
+A successful verification receipt records an exact
+`Proof.verify : Expected.claim` for the captured unit. The retained successful
+receipts report kernel replay with `con-ron`, no unfinished declarations, no taints
+or specification warnings, and only the standard Lean axioms `propext`,
+`Classical.choice` and `Quot.sound` where used. A receipt binds the result to its
+source, specification, proof inputs and capture configuration. Later edits require
+renewed verification.
+
+The kernel checks the supplied proof term against the stated claim. Proof search
+and proof authorship can produce a candidate; acceptance still requires that
+check. The specification and the captured execution model remain inputs whose
+connection to the intended system must be reviewed separately.
+
+The recorded **December 9, 2026 evidence audit** matched the four successful units'
+current Rust and all 33 declared Lean source files to their retained receipt hashes.
+It inspected historical evidence; it did not recheck the proofs or replay a kernel.
+The generated artifact trees for `transfer-grant-checks` and `grant-budget` were
+present and their listed module-source hashes matched. The `grant-byte-equality`
+and `auth-binding` receipts were retained, but their generated artifact trees were
+absent from the target directory. Those missing trees limit local inspection of
+the generated captures, external framework sources and compiled objects.
+
+Specifications, proofs and the detailed status live under
+`programs/vega/verification/`; local generated receipts and captures live under
+`programs/vega/target/verification/`. `STATUS.md` records evidence freshness,
+`LEMMAS.md` indexes individual claims, and `STRATEGY.md` defines the intended
+runtime interface and remaining composition work. No fresh proof checking or
+kernel replay was run for this documentation update.
+
+## Trust boundaries
+
+The proofs establish the stated contracts under explicit assumptions. The main
+boundaries are:
+
+| Boundary | What remains trusted or must be established separately |
+| --- | --- |
+| Specification | People must review whether the formal contract captures the intended security rule. A checked proof establishes that contract; an omitted requirement remains omitted. |
+| Proof checking | The proof-checking kernels and their implementation must check Lean correctly under the recorded axioms. Kernel replay does not independently validate the specification or the Rust capture. |
+| Rust capture and memory model | The pinned compiler and Anneal capture must faithfully represent the production Rust. Reference proofs use experimental Profile v2 semantics, with validity and disjointness conditions where required and no Stacked Borrows or Tree Borrows model. |
+| Runtime | Correct SVM execution, authentic account metadata, privilege enforcement, PDA signing, account access and CPI synchronization are assumed. Vega still has to validate the intended accounts and construct the exact allowed calls; those application obligations remain open. |
+| Cryptography and callees | Hashing, PDA derivation and signature primitives need their own functional and security contracts. Header encoding and byte equality do not prove hash collision resistance or signature unforgeability. An arbitrary called program remains adversarial within its granted privileges; a successful CPI alone does not prove a transfer occurred. |
+| Build and deployment | The captured MIR targets `x86_64-unknown-linux-gnu`. The retained proofs do not establish equivalence to a compiled sBPF program, bind a deployed binary to the proved source, or cover subsequent program upgrades. |
+
+Transaction rollback is a conditional runtime assumption: a **failed enclosing
+transaction** discards application state changes, with fees and durable-nonce
+bookkeeping outside that state projection. A helper returning an error does not
+by itself prove that the enclosing transaction fails. Earlier local budget charges
+and outgoing calls also need correct error propagation and composition.
+
+Helper termination within the model does not guarantee completion within an SVM
+compute budget. These program proofs also do not cover browser or native key
+custody, passkey providers, the account service, RPC honesty or client recovery.
+Integrators still need to validate the configured deployment and follow the
+[execution and recovery contract](/transaction-execution).

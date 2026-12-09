@@ -1,0 +1,73 @@
+{
+	"name": "@vegakey/widget",
+	"version": "0.0.0",
+	"license": "MIT",
+	"description": "React account launcher and passkey account surfaces for Vegakey.",
+	"type": "module",
+	"sideEffects": [
+		"./dist/stylex.css"
+	],
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"require": "./dist/index.cjs"
+		},
+		"./react": {
+			"types": "./dist/react.d.ts",
+			"import": "./dist/react.js",
+			"require": "./dist/react.cjs"
+		},
+		"./vanilla": {
+			"types": "./dist/vanilla.d.ts",
+			"import": "./dist/vanilla.js",
+			"require": "./dist/vanilla.cjs"
+		},
+		"./components": {
+			"types": "./dist/components.d.ts",
+			"import": "./dist/components.js",
+			"require": "./dist/components.cjs"
+		},
+		"./styles.css": "./dist/stylex.css",
+		"./approval": {
+			"types": "./dist/approval.d.ts",
+			"import": "./dist/approval.js",
+			"require": "./dist/approval.cjs"
+		}
+	},
+	"files": [
+		"dist",
+		"THIRD_PARTY_NOTICES.md"
+	],
+	"scripts": {
+		"build": "just widget-build",
+		"check": "just widget-check",
+		"typecheck": "just widget-typecheck"
+	},
+	"dependencies": {
+		"@solana/web3.js": "^3.2.1",
+		"@stylexjs/stylex": "^0.19.0",
+		"@vegakey/design-system": "workspace:*",
+		"@vegakey/react": "workspace:*",
+		"@vegakey/sdk": "workspace:*",
+		"cuer": "^0.0.4",
+		"motion": "^12.42.2",
+		"skullet": "0.0.3",
+		"tldts": "6.1.86",
+		"torph": "0.2.0"
+	},
+	"devDependencies": {
+		"@types/react": "^19.1.8",
+		"@types/react-dom": "^19.1.6",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"typescript": "^5.8.3"
+	},
+	"peerDependencies": {
+		"react": "^18.2.0 || ^19.0.0",
+		"react-dom": "^18.2.0 || ^19.0.0"
+	}
+}

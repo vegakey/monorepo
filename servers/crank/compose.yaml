@@ -1,0 +1,16 @@
+name: vegakey-grant-crank
+
+services:
+  temporal:
+    image: temporalio/temporal:1.10.1
+    command:
+      ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/home/temporal/temporal.db"]
+    ports:
+      - "127.0.0.1:7233:7233"
+      - "127.0.0.1:8233:8233"
+    volumes:
+      - temporal-data:/home/temporal
+    restart: unless-stopped
+
+volumes:
+  temporal-data:

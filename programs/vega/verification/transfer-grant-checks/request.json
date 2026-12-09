@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": "../../src/state",
+    "crate_root": "transfer_grant_checks.rs",
+    "crate_name": "vega_transfer_grant_checks",
+    "edition": "2021",
+    "target": "x86_64-unknown-linux-gnu",
+    "source_files": ["transfer_grant_checks.rs"]
+  },
+  "scope": {
+    "kind": "selected_unit",
+    "roots": ["transfer_can_fit", "transfer_balances_match", "grant_state_allowed", "scoped_sequence_valid"]
+  },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      { "module": "Spec", "path": "Spec.lean", "role": "specification" },
+      { "module": "Proof", "path": "Proof.lean", "role": "proof" }
+    ]
+  }
+}

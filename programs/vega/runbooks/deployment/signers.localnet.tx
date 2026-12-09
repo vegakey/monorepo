@@ -1,0 +1,9 @@
+signer "payer" "svm::secret_key" {
+    description = "Local fee payer for program deployment"
+    keypair_json = ".surfpool/payer.json"
+}
+
+signer "authority" "svm::secret_key" {
+    description = "Local program upgrade authority"
+    keypair_json = ".surfpool/payer.json"
+}
