@@ -97,7 +97,7 @@ it("confirms the signup handle and cookie before opening the newly enrolled key 
 	expect(wallet.connect).toHaveBeenCalledExactlyOnceWith({
 		expectedIdentity: { ...user, sessionExpiresAt },
 		credentialId: "new-device-key",
-		signal,
+		signal: wallet.getWallet.mock.calls[0]![0].signal,
 	});
 	const commit = fetcher.mock.calls.find(([url]) => String(url).endsWith("signup-verify"));
 	expect(commit?.[1]).not.toHaveProperty("signal");
@@ -133,7 +133,7 @@ it("resumes the same signup key after wallet failure without creating a second a
 	expect(wallet.connect).toHaveBeenLastCalledWith({
 		expectedIdentity: { ...user, sessionExpiresAt },
 		credentialId: "new-device-key",
-		signal,
+		signal: wallet.getWallet.mock.calls.at(-1)![0].signal,
 	});
 });
 

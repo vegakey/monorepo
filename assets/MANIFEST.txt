@@ -1,0 +1,23 @@
+VEGAKEY FILE MANIFEST
+
+png/vegakey-github.png
+png/vegakey-logo.png
+png/vegakey-wordmark-boxy-black-4096w.png
+png/vegakey-wordmark-boxy-white-4096w.png
+png/vegakey-wordmark-plus-double-chevron-black-2048w.png
+png/vegakey-wordmark-plus-double-chevron-black-4096w.png
+png/vegakey-wordmark-plus-double-chevron-white-2048w.png
+png/vegakey-wordmark-plus-double-chevron-white-4096w.png
+preview/double-chevron-black-on-white.png
+preview/double-chevron-white-on-black.png
+preview/lockup-black-on-white.png
+preview/lockup-white-on-black.png
+preview/vegakey-boxy-wordmark-and-fixed-chevron-sheet.png
+preview/wordmark-boxy-black-on-white.png
+preview/wordmark-boxy-white-on-black.png
+svg/vegakey-double-chevron-black.svg
+svg/vegakey-double-chevron-white.svg
+svg/vegakey-wordmark-boxy-black.svg
+svg/vegakey-wordmark-boxy-white.svg
+svg/vegakey-wordmark-plus-double-chevron-black.svg
+svg/vegakey-wordmark-plus-double-chevron-white.svg

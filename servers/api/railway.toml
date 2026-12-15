@@ -6,6 +6,10 @@ watchPatterns = [
 	"/package.json",
 	"/justfile",
 	"/infra/development/docker/Api.Dockerfile*",
+	"/infra/development/scripts/fund-account-wallet.ts",
+	"/infra/development/scripts/fund-wallet.ts",
+	"/infra/development/deployment/wallet-deployment.ts",
+	"/infra/development/surfpool/kora-policy.ts",
 	"/patches/**",
 	"/tsconfig*.json",
 	"/packages/sdk/**",
@@ -16,7 +20,11 @@ watchPatterns = [
 ]
 
 [deploy]
-preDeployCommand = ["just db-migrate-auth", "just auth-bootstrap-browser"]
+preDeployCommand = [
+	"just db-migrate-auth",
+	"just auth-bootstrap-browser",
+	"bun infra/development/scripts/fund-account-wallet.ts",
+]
 healthcheckPath = "/health/ready"
 healthcheckTimeout = 300
 restartPolicyType = "ALWAYS"

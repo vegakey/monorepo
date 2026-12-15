@@ -34,6 +34,8 @@ function object(value: unknown): Record<string, unknown> {
 export interface FundWalletOptions {
 	env?: Readonly<Record<string, string | undefined>>;
 	fetch?: typeof fetch;
+	/** Deployment bootstrap only: use Surfpool's private Railway gateway. */
+	privateGateway?: boolean;
 	/** Injectable polling delay for focused tests. */
 	wait?: (milliseconds: number) => Promise<void>;
 	/** The command always uses the default bounded polling budget. */
@@ -50,7 +52,11 @@ export async function fundDevelopmentWallet(address: string, options: FundWallet
 	try {
 		const url = new URL(gateway ?? "");
 		if (
-			url.protocol !== "https:" ||
+			(options.privateGateway
+				? url.protocol !== "http:" ||
+					!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+railway\.internal$/.test(url.hostname) ||
+					url.port !== "8080"
+				: url.protocol !== "https:") ||
 			url.username ||
 			url.password ||
 			(gateway !== url.origin && gateway !== `${url.origin}/`)
@@ -59,7 +65,9 @@ export async function fundDevelopmentWallet(address: string, options: FundWallet
 		origin = url.origin;
 	} catch {
 		throw new Error(
-			"VEGAKEY_DEPLOY_SURFPOOL_ORIGIN must be an HTTPS origin without credentials, path or query.",
+			options.privateGateway
+				? "VEGAKEY_DEPLOY_SURFPOOL_ORIGIN must be the private Railway Surfpool gateway on port 8080."
+				: "VEGAKEY_DEPLOY_SURFPOOL_ORIGIN must be an HTTPS origin without credentials, path or query.",
 		);
 	}
 	const checks = options.maxStatusChecks ?? 60;

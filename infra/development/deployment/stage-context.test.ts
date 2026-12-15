@@ -90,6 +90,15 @@ describe("materialized development context", () => {
 			const dockerfile = `infra/development/docker/${app}.Dockerfile`;
 			const patch = "patches/@alchemy.run%2Frailway@2.0.0-beta.87.patch";
 			const starterSources = ["examples/shared/server.ts", "examples/shared/sponsorship-policy.ts"];
+			const fundingSources =
+				app === "Api"
+					? [
+							"infra/development/scripts/fund-account-wallet.ts",
+							"infra/development/scripts/fund-wallet.ts",
+							"infra/development/deployment/wallet-deployment.ts",
+							"infra/development/surfpool/kora-policy.ts",
+						]
+					: [];
 			await put(source, dockerfile, "FROM scratch\nCOPY . .\n");
 			await put(
 				source,
@@ -102,6 +111,7 @@ describe("materialized development context", () => {
 			await put(source, "justfile", "required:justfile");
 			await put(source, patch, "patch contents");
 			for (const path of starterSources) await put(source, path);
+			for (const path of fundingSources) await put(source, path);
 			await stageDevelopmentContext(source, destination);
 			const archive = await Effect.runPromise(
 				Effect.scoped(
@@ -111,6 +121,8 @@ describe("materialized development context", () => {
 			expect(gunzipSync(archive.tarball).toString()).toContain("required:justfile");
 			expect(gunzipSync(archive.tarball).toString()).toContain(patch);
 			for (const path of starterSources)
+				expect(gunzipSync(archive.tarball).toString()).toContain(path);
+			for (const path of fundingSources)
 				expect(gunzipSync(archive.tarball).toString()).toContain(path);
 		});
 	}

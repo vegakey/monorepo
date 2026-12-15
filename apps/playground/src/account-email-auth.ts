@@ -329,16 +329,22 @@ export function createPlaygroundEmailAuth(
 				return user;
 			})
 			.catch(async (cause: unknown) => {
-				// A cancelled ceremony invalidates the old snapshot but does not establish a
-				// session. Refresh routing so the next click does not use unknown state.
-				if (!controller.signal.aborted && revision === sessionRevision && pendingSignOuts === 0) {
-					try {
-						await readSession(controller.signal);
-					} catch {
-						// Keep unknown state on read failure and preserve the original error.
+				if (cause instanceof AccountPasskeyWalletPendingError) {
+					if (
+						!controller.signal.aborted &&
+						revision === sessionRevision &&
+						displayRevision === getPlaygroundSignInRevision() &&
+						pendingSignOuts === 0
+					) {
+						// Setup may have exhausted its deadline on an unresponsive session read.
+						// Return the retained credential immediately; a later explicit retry will
+						// confirm the cookie again before resuming wallet setup.
+						cancelSessionExpiry?.();
+						sessionSnapshot = undefined;
+						sessionReadRevision++;
+						pendingSession = undefined;
+						display.clear();
 					}
-				}
-				if (cause instanceof AccountPasskeyWalletPendingError)
 					throw new AccountPasskeyWalletPendingError(
 						cause.credentialId,
 						cause.expectedIdentity,
@@ -351,6 +357,16 @@ export function createPlaygroundEmailAuth(
 							),
 						cause,
 					);
+				}
+				// A cancelled ceremony invalidates the old snapshot but does not establish a
+				// session. Refresh routing so the next click does not use unknown state.
+				if (!controller.signal.aborted && revision === sessionRevision && pendingSignOuts === 0) {
+					try {
+						await readSession(controller.signal);
+					} catch {
+						// Keep unknown state on read failure and preserve the original error.
+					}
+				}
 				throw cause;
 			})
 			.finally(() => {
