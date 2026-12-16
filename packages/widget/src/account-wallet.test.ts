@@ -241,7 +241,7 @@ it("opens the same persistent wallet using only its linked native root", async (
 	expect(native.create).not.toHaveBeenCalled();
 	expect(native.assertion).toHaveBeenCalledExactlyOnceWith({
 		publicKey: { ...publicKey, userVerification: "required" },
-		signal: request.signal,
+		signal: fetcher.mock.calls[0]![1]!.signal,
 	});
 	const options = fetcher.mock.calls.find(([url]) => String(url).endsWith("connect-options"));
 	expect(JSON.parse(options![1]!.body as string)).toEqual({
@@ -328,13 +328,210 @@ it("does not create credentials or approve while an earlier setup remains unreso
 	vi.useFakeTimers();
 	status = "pending";
 	const result = expect(createAccountWalletService(fetcher).connect(input())).rejects.toThrow(
-		"still being confirmed",
+		"setup timed out",
 	);
-	await vi.advanceTimersByTimeAsync(120_000);
+	await vi.advanceTimersByTimeAsync(30_000);
 	await result;
 	expect(native.create).not.toHaveBeenCalled();
 	expect(native.assertion).not.toHaveBeenCalled();
 	expect(fetcher.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([
+	`wallet?expectedAccountId=${user.id}`,
+	"passkeys",
+	"wallet/connect-options",
+	"wallet/connect",
+	"session",
+])("bounds a hanging %s request even when the transport ignores abort", async (path) => {
+	vi.useFakeTimers();
+	status = "unbound";
+	const original = fetcher.getMockImplementation()!;
+	let hangingSignal: AbortSignal | undefined;
+	let rejectLate!: (cause: Error) => void;
+	fetcher.mockImplementation((url, init) => {
+		if (url === `/api/v1/account/${path}`) {
+			hangingSignal = init?.signal as AbortSignal;
+			return new Promise<Response>((_, reject) => {
+				rejectLate = reject;
+			});
+		}
+		return original(url, init);
+	});
+	const result = expect(createAccountWalletService(fetcher).connect(input())).rejects.toThrow(
+		"setup timed out. Try again with the same passkey",
+	);
+	await vi.advanceTimersByTimeAsync(29_999);
+	expect(hangingSignal?.aborted).toBe(false);
+	await vi.advanceTimersByTimeAsync(1);
+	await result;
+	expect(hangingSignal?.aborted).toBe(true);
+	expect(vi.getTimerCount()).toBe(0);
+	const calls = fetcher.mock.calls.length;
+	rejectLate(new Error("Late transport failure"));
+	await vi.advanceTimersByTimeAsync(1_000);
+	expect(fetcher).toHaveBeenCalledTimes(calls);
+	expect(native.create).not.toHaveBeenCalled();
+});
+
+it("bounds a hanging response body", async () => {
+	vi.useFakeTimers();
+	const response = Response.json({ status: "unbound" });
+	vi.spyOn(response, "json").mockReturnValue(new Promise(() => {}));
+	fetcher.mockResolvedValue(response);
+	const result = expect(createAccountWalletService(fetcher).connect(input())).rejects.toThrow(
+		"setup timed out",
+	);
+	await vi.advanceTimersByTimeAsync(30_000);
+	await result;
+	expect(native.assertion).not.toHaveBeenCalled();
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("bounds a standalone account card wallet read", async () => {
+	vi.useFakeTimers();
+	fetcher.mockReturnValue(new Promise(() => {}));
+	const result = expect(createAccountWalletService(fetcher).getWallet(input())).rejects.toThrow(
+		"setup timed out",
+	);
+	await vi.advanceTimersByTimeAsync(30_000);
+	await result;
+	expect(fetcher.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("bounds a native prompt that ignores abort and ignores its late approval", async () => {
+	vi.useFakeTimers();
+	let approve!: (credential: Credential) => void;
+	native.assertion.mockReturnValue(
+		new Promise((resolve) => {
+			approve = resolve;
+		}),
+	);
+	const result = expect(createAccountWalletService(fetcher).connect(input())).rejects.toThrow(
+		"setup timed out",
+	);
+	await vi.advanceTimersByTimeAsync(30_000);
+	await result;
+	expect(native.assertion.mock.calls[0]![0].signal.aborted).toBe(true);
+	approve(new Credential());
+	await vi.advanceTimersByTimeAsync(1_000);
+	expect(requestPaths()).toEqual([`wallet?expectedAccountId=${user.id}`, "wallet/connect-options"]);
+	expect(native.create).not.toHaveBeenCalled();
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("shares the setup budget across the initial request and confirmation polling", async () => {
+	vi.useFakeTimers();
+	connectStatus = "pending";
+	status = "pending";
+	const original = fetcher.getMockImplementation()!;
+	fetcher.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				setTimeout(() => resolve(Response.json({ status: "unbound" })), 20_000);
+			}),
+	);
+	fetcher.mockImplementation(original);
+	let settled = false;
+	const result = expect(createAccountWalletService(fetcher).connect(input()))
+		.rejects.toThrow("setup timed out")
+		.then(() => {
+			settled = true;
+		});
+	await vi.advanceTimersByTimeAsync(29_999);
+	expect(settled).toBe(false);
+	expect(native.assertion).toHaveBeenCalledOnce();
+	await vi.advanceTimersByTimeAsync(1);
+	await result;
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(["request", "native"])(
+	"preserves caller cancellation during a hanging %s",
+	async (stage) => {
+		vi.useFakeTimers();
+		const controller = new AbortController();
+		const reason = new Error("Caller cancelled setup");
+		if (stage === "request") fetcher.mockReturnValue(new Promise(() => {}));
+		else native.assertion.mockReturnValue(new Promise(() => {}));
+		const result = expect(
+			createAccountWalletService(fetcher).connect({
+				expectedIdentity: user,
+				signal: controller.signal,
+			}),
+		).rejects.toBe(reason);
+		await vi.advanceTimersByTimeAsync(0);
+		controller.abort(reason);
+		await result;
+		expect(vi.getTimerCount()).toBe(0);
+	},
+);
+
+it("gives caller cancellation precedence when it coincides with the setup timeout", async () => {
+	vi.useFakeTimers();
+	fetcher.mockReturnValue(new Promise(() => {}));
+	const controller = new AbortController();
+	const reason = new Error("Caller cancelled setup");
+	const result = expect(
+		createAccountWalletService(fetcher).connect({
+			expectedIdentity: user,
+			signal: controller.signal,
+		}),
+	).rejects.toBe(reason);
+	vi.advanceTimersByTime(30_000);
+	controller.abort(reason);
+	await result;
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("recovers the submitted operation on retry after its response timed out", async () => {
+	vi.useFakeTimers();
+	status = "unbound";
+	const original = fetcher.getMockImplementation()!;
+	let firstSubmission = true;
+	let replyLate!: (response: Response) => void;
+	fetcher.mockImplementation((url, init) => {
+		if (url === "/api/v1/account/wallet/connect" && firstSubmission) {
+			firstSubmission = false;
+			status = "pending"; // The server retained the approved operation despite the lost reply.
+			return new Promise((resolve) => {
+				replyLate = resolve;
+			});
+		}
+		return original(url, init);
+	});
+	const service = createAccountWalletService(fetcher);
+	const first = expect(
+		service.connect({ ...input(), credentialId: bound.credentialId }),
+	).rejects.toThrow("same passkey");
+	await vi.advanceTimersByTimeAsync(30_000);
+	await first;
+	replyLate(Response.json({ status: "pending", wallet: bound }));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(fetcher.mock.calls.filter(([url]) => String(url).includes("wallet?"))).toHaveLength(1);
+	walletStatuses = ["pending", "ready"];
+	const retry = expect(
+		service.connect({ ...input(), credentialId: bound.credentialId }),
+	).resolves.toEqual(bound);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(native.assertion).toHaveBeenCalledOnce();
+	expect(requestPaths().filter((path) => path === "wallet/connect-options")).toHaveLength(1);
+	await vi.advanceTimersByTimeAsync(1_000);
+	await retry;
+	expect(native.create).not.toHaveBeenCalled();
+	expect(native.assertion).toHaveBeenCalledTimes(2);
+	expect(requestPaths().filter((path) => path === "passkeys")).toHaveLength(1);
+	for (const [, init] of fetcher.mock.calls.filter(([url]) =>
+		String(url).endsWith("connect-options"),
+	))
+		expect(JSON.parse(init!.body as string).passkeyId).toBe(bound.passkeyId);
+	const submissions = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/wallet/connect"));
+	expect(JSON.parse(submissions[0]![1]!.body as string)).toMatchObject({
+		operationId: "operation",
+		response: signed,
+	});
 	expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -428,7 +625,7 @@ it.each(["approval_required", "unbound"])(
 	},
 );
 
-it("applies the confirmation budget to an in-flight polling request", async () => {
+it("bounds an in-flight confirmation request even when it ignores abort", async () => {
 	vi.useFakeTimers();
 	status = "pending";
 	const original = fetcher.getMockImplementation()!;
@@ -437,22 +634,14 @@ it("applies the confirmation budget to an in-flight polling request", async () =
 	fetcher.mockImplementation(async (url, init) => {
 		if (String(url).includes("wallet?") && ++reads === 2) {
 			pollingSignal = init?.signal as AbortSignal;
-			return new Promise<Response>((_, reject) => {
-				pollingSignal!.addEventListener(
-					"abort",
-					() => reject(new DOMException("Request aborted", "AbortError")),
-					{
-						once: true,
-					},
-				);
-			});
+			return new Promise<Response>(() => {});
 		}
 		return original(url, init);
 	});
 	const result = expect(createAccountWalletService(fetcher).connect(input())).rejects.toThrow(
-		"still being confirmed",
+		"setup timed out",
 	);
-	await vi.advanceTimersByTimeAsync(120_000);
+	await vi.advanceTimersByTimeAsync(30_000);
 	await result;
 	expect(pollingSignal?.aborted).toBe(true);
 	expect(native.assertion).not.toHaveBeenCalled();
@@ -585,7 +774,7 @@ it("keeps repeated pending setup retryable without enrolling or selecting anothe
 	status = "pending";
 	const service = createAccountWalletService(fetcher);
 	const first = expect(service.connect(input())).rejects.toThrow("same passkey");
-	await vi.advanceTimersByTimeAsync(120_000);
+	await vi.advanceTimersByTimeAsync(30_000);
 	await first;
 	expect(native.assertion).not.toHaveBeenCalled();
 	walletStatuses = ["pending", "pending", "ready"];

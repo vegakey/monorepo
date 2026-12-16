@@ -116,7 +116,113 @@ function setup() {
 }
 
 beforeEach(() => setPlaygroundSignIn(null));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+async function timeOutWalletSession(f: ReturnType<typeof setup>) {
+	await f.auth.verify({ email: user.email, otp: "123456" });
+	vi.useFakeTimers();
+	const original = f.fetcher.getMockImplementation()!;
+	let committed = false;
+	let holdSessions = true;
+	const heldSessions: ((value: Response) => void)[] = [];
+	f.fetcher.mockImplementation((url, init) => {
+		if (url.endsWith("/registration-verify")) committed = true;
+		if (committed && holdSessions && url.endsWith("/session"))
+			return new Promise<Response>((resolve) => heldSessions.push(resolve));
+		return original(url, init);
+	});
+	let error: unknown;
+	const enrollment = f.auth.createPasskey!({
+		signal: new AbortController().signal,
+		expectedIdentity: user,
+	});
+	const result = enrollment.catch((cause: unknown) => {
+		error = cause;
+	});
+	await vi.waitFor(() => expect(heldSessions).toHaveLength(1));
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(error).toBeInstanceOf(AccountPasskeyWalletPendingError);
+	await result;
+	if (!(error instanceof AccountPasskeyWalletPendingError)) throw error;
+	expect(error.message).toContain("timed out");
+	expect(heldSessions).toHaveLength(1);
+	return {
+		error,
+		allowSessions: () => {
+			holdSessions = false;
+		},
+		releaseSession: () => {
+			for (const resolve of heldSessions)
+				resolve(Response.json({ expiresAt: Date.UTC(2099, 0, 1), user }));
+		},
+	};
+}
+
+it("returns a timed-out enrollment promptly and resumes its credential after confirming the cookie", async () => {
+	const f = setup();
+	const pending = await timeOutWalletSession(f);
+	expect(f.auth.getSessionSnapshot!()).toBeUndefined();
+	expect(() => f.auth.completeIdentitySignIn(user)).toThrow("Your account changed");
+	expect(getPlaygroundSignIn()).toBeNull();
+	pending.allowSessions();
+	await expect(pending.error.resume({ signal: new AbortController().signal })).resolves.toEqual({
+		...user,
+		sessionExpiresAt: Date.UTC(2099, 0, 1),
+	});
+	pending.releaseSession();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(f.auth.getSessionSnapshot!()?.id).toBe(user.id);
+	expect(f.create).toHaveBeenCalledOnce();
+	expect(f.get).toHaveBeenCalledOnce();
+	expect(getPlaygroundSignIn()).toBeNull();
+});
+
+it("signs out after a setup timeout and ignores its late session response and retained retry", async () => {
+	const f = setup();
+	const pending = await timeOutWalletSession(f);
+	pending.allowSessions();
+	await f.auth.signOut();
+	pending.releaseSession();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(f.auth.getSessionSnapshot!()).toBeNull();
+	await expect(
+		pending.error.resume({ signal: new AbortController().signal }),
+	).rejects.toBeInstanceOf(AccountPasskeyWalletPendingError);
+	expect(f.auth.getSessionSnapshot!()).toBeUndefined();
+	expect(() => f.auth.completeIdentitySignIn(user)).toThrow("Your account changed");
+	expect(getPlaygroundSignIn()).toBeNull();
+	expect(f.create).toHaveBeenCalledOnce();
+	expect(f.get).not.toHaveBeenCalled();
+});
+
+it("keeps a timed-out enrollment provisional when its retry finds another cookie account", async () => {
+	const f = setup();
+	const pending = await timeOutWalletSession(f);
+	pending.allowSessions();
+	const original = f.fetcher.getMockImplementation()!;
+	f.fetcher.mockImplementation((url, init) =>
+		url.endsWith("/session")
+			? Promise.resolve(
+					Response.json({
+						expiresAt: Date.UTC(2099, 0, 1),
+						user: { ...user, id: "other-account" },
+					}),
+				)
+			: original(url, init),
+	);
+	await expect(
+		pending.error.resume({ signal: new AbortController().signal }),
+	).rejects.toBeInstanceOf(AccountPasskeyWalletPendingError);
+	pending.releaseSession();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(f.auth.getSessionSnapshot!()).toBeUndefined();
+	expect(getPlaygroundSignIn()).toBeNull();
+	expect(f.create).toHaveBeenCalledOnce();
+	expect(f.get).not.toHaveBeenCalled();
+});
 
 it("activates the exact new email credential before completing identity sign-in", async () => {
 	const { auth, create, get, fetcher } = setup();

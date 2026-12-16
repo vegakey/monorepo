@@ -2,6 +2,10 @@ import { PasskeyWalletAlgorithm } from "@vegakey/sdk/passkey-wallet";
 import type { VegakeyEmailUser } from "./accounts-email";
 import { readAccountIdentitySession, sameVegakeyAccount } from "./account-identity";
 import { createAccountWalletService } from "./account-wallet";
+import {
+	AccountWalletSetupTimeoutError,
+	withAccountWalletSetupTimeout,
+} from "./account-wallet-setup";
 import { rememberAccountPasskey } from "./account-passkey-hint";
 function record(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -22,7 +26,13 @@ export class AccountPasskeyWalletPendingError extends Error {
 		private readonly resumeOperation: (input: { signal: AbortSignal }) => Promise<VegakeyEmailUser>,
 		cause?: unknown,
 	) {
-		super("Your passkey was created. Finish setting up its wallet to continue.", { cause });
+		super(
+			cause instanceof AccountWalletSetupTimeoutError ||
+				cause instanceof AccountPasskeyWalletPendingError
+				? cause.message
+				: "Your passkey was created. Finish setting up its wallet to continue.",
+			{ cause },
+		);
 		this.name = "AccountPasskeyWalletPendingError";
 	}
 	resume(input: { signal: AbortSignal }): Promise<VegakeyEmailUser> {
@@ -79,36 +89,39 @@ export async function finishAccountPasskeyWallet(
 	const { expectedIdentity, credentialId } = enrollment;
 	async function resume(input: { signal: AbortSignal }): Promise<VegakeyEmailUser> {
 		try {
-			input.signal.throwIfAborted();
-			const response = await fetcher("/api/v1/account/session", {
-				credentials: "include",
-				referrerPolicy: "same-origin",
-				cache: "no-store",
-				method: "GET",
-				headers: { accept: "application/json" },
-				signal: input.signal,
+			return await withAccountWalletSetupTimeout(input.signal, async (setupSignal) => {
+				setupSignal.throwIfAborted();
+				const response = await fetcher("/api/v1/account/session", {
+					credentials: "include",
+					referrerPolicy: "same-origin",
+					cache: "no-store",
+					method: "GET",
+					headers: { accept: "application/json" },
+					signal: setupSignal,
+				});
+				setupSignal.throwIfAborted();
+				const value: unknown = await response.json().catch(() => null);
+				setupSignal.throwIfAborted();
+				const user = response.ok ? readAccountIdentitySession(value) : null;
+				if (
+					!user ||
+					!sameVegakeyAccount(user, expectedIdentity) ||
+					(expectedIdentity.email === null && user.email !== null)
+				)
+					throw new Error(
+						"Your account changed during this request. Sign in to the original account to finish wallet setup.",
+					);
+				const service = createAccountWalletService(fetcher);
+				const existing = await service.getWallet({
+					expectedIdentity: user,
+					signal: setupSignal,
+				});
+				setupSignal.throwIfAborted();
+				if (!existing)
+					await service.connect({ expectedIdentity: user, credentialId, signal: setupSignal });
+				setupSignal.throwIfAborted();
+				return user;
 			});
-			const value: unknown = await response.json().catch(() => null);
-			input.signal.throwIfAborted();
-			const user = response.ok ? readAccountIdentitySession(value) : null;
-			if (
-				!user ||
-				!sameVegakeyAccount(user, expectedIdentity) ||
-				(expectedIdentity.email === null && user.email !== null)
-			)
-				throw new Error(
-					"Your account changed during this request. Sign in to the original account to finish wallet setup.",
-				);
-			const service = createAccountWalletService(fetcher);
-			const existing = await service.getWallet({
-				expectedIdentity: user,
-				signal: input.signal,
-			});
-			// Secondary enrollment cannot replace the existing immutable wallet root.
-			if (!existing)
-				await service.connect({ expectedIdentity: user, credentialId, signal: input.signal });
-			input.signal.throwIfAborted();
-			return user;
 		} catch (cause) {
 			throw new AccountPasskeyWalletPendingError(credentialId, expectedIdentity, resume, cause);
 		}

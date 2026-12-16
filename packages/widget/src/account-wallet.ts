@@ -3,6 +3,7 @@ import type { VegakeyEmailUser } from "./accounts-email";
 import type { VegakeyDevnetWallet } from "./accounts-devnet-wallet";
 import { sameVegakeyAccount, readAccountIdentitySession } from "./account-identity";
 import { performAccountWalletAssertion } from "./account-wallet-assertion";
+import { withAccountWalletSetupTimeout } from "./account-wallet-setup";
 
 export interface VegakeyProgramWallet {
 	readonly accountId: string;
@@ -25,8 +26,6 @@ function record(value: unknown): value is Record<string, unknown> {
 
 const WALLET_CONFIRMATION_TIMEOUT_MS = 120_000;
 const WALLET_CONFIRMATION_INTERVAL_MS = 1_000;
-const WALLET_PENDING_MESSAGE =
-	"Your wallet setup is still being confirmed. Wait a moment, then try again with the same passkey.";
 const TRANSFER_PENDING_MESSAGE =
 	"Your transfer is still being confirmed. Check your account before sending again.";
 
@@ -140,6 +139,7 @@ export function createAccountWalletService(
 			...(body ? { body: JSON.stringify(body) } : {}),
 			signal,
 		});
+		signal.throwIfAborted();
 		const value: unknown = await response.json().catch(() => null);
 		signal.throwIfAborted();
 		if (!response.ok) {
@@ -181,41 +181,29 @@ export function createAccountWalletService(
 		if (value.status === "pending") {
 			const bound = value.wallet;
 			// GET resumes the retained signed operation. Never prepare another approval here.
-			const budget = new AbortController();
-			const timer = setTimeout(
-				() => budget.abort(new Error(WALLET_PENDING_MESSAGE)),
-				WALLET_CONFIRMATION_TIMEOUT_MS,
-			);
-			const signal = AbortSignal.any([input.signal, budget.signal]);
-			try {
-				while (value.status === "pending") {
-					await waitForWalletPoll(signal);
-					value = await readWallet({ expectedIdentity: input.expectedIdentity, signal });
-					if (!value.wallet)
-						throw new Error(
-							"Your wallet binding could not be confirmed. Reload your account and try again.",
-						);
-					confirmWalletBinding(bound, value.wallet);
-				}
-				signal.throwIfAborted();
-			} catch (cause) {
-				input.signal.throwIfAborted();
-				if (budget.signal.aborted) throw new Error(WALLET_PENDING_MESSAGE, { cause });
-				throw cause;
-			} finally {
-				clearTimeout(timer);
+			while (value.status === "pending") {
+				await waitForWalletPoll(input.signal);
+				value = await readWallet(input);
+				if (!value.wallet)
+					throw new Error(
+						"Your wallet binding could not be confirmed. Reload your account and try again.",
+					);
+				confirmWalletBinding(bound, value.wallet);
 			}
 		}
+		input.signal.throwIfAborted();
 		return value;
 	}
 	async function getWallet(input: {
 		expectedIdentity: VegakeyEmailUser;
 		signal: AbortSignal;
 	}): Promise<VegakeyProgramWallet | null> {
-		const value = await readWallet(input);
-		return value.status === "ready" ? value.wallet : null;
+		return withAccountWalletSetupTimeout(input.signal, async (signal) => {
+			const value = await readWallet({ ...input, signal });
+			return value.status === "ready" ? value.wallet : null;
+		});
 	}
-	async function connect(input: {
+	async function connectWithSignal(input: {
 		expectedIdentity: VegakeyEmailUser;
 		signal: AbortSignal;
 		/** Target the credential just enrolled. Never create a replacement credential. */
@@ -287,6 +275,11 @@ export function createAccountWalletService(
 		// Recheck the current browser identity after the native ceremony and all polling.
 		await confirmIdentity(expectedIdentity, signal);
 		return ready;
+	}
+	async function connect(input: Parameters<typeof connectWithSignal>[0]) {
+		return withAccountWalletSetupTimeout(input.signal, (signal) =>
+			connectWithSignal({ ...input, signal }),
+		);
 	}
 	function asWallet(
 		bound: VegakeyProgramWallet,

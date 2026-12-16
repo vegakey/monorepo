@@ -132,9 +132,15 @@ export default Alchemy.Stack(
 				VEGAKEY_ACCOUNT_WALLET_DOMAIN: wallet.domain,
 				VEGAKEY_ACCOUNT_WALLET_CLOCK_MODE: "surfpool",
 				VEGAKEY_ACCOUNT_WALLET_PAYER_SEED: walletPayer.text,
+				VEGAKEY_DEPLOY_PROGRAM_ADDRESS: wallet.programAddress,
+				VEGAKEY_DEPLOY_GENESIS_HASH: wallet.genesisHash,
+				VEGAKEY_DEPLOY_SURFPOOL_DATA_DIR: wallet.dataDir,
 			},
 			"/health/ready",
-			{ command: "just db-migrate-auth && just auth-bootstrap-browser" },
+			{
+				command:
+					"just db-migrate-auth && just auth-bootstrap-browser && bun infra/development/scripts/fund-account-wallet.ts",
+			},
 		);
 		const temporalVolume = yield* Railway.Volume("TemporalData", {
 			project,

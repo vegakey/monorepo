@@ -4,8 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	AccountPasskeyWalletPendingError,
 	createEmailAccountPasskey,
+	finishAccountPasskeyWallet,
 	registerEmailAccountPasskey,
 } from "./email-passkey";
+import {
+	AccountWalletSetupTimeoutError,
+	withAccountWalletSetupTimeout,
+} from "./account-wallet-setup";
 import { rememberAccountPasskey } from "./account-passkey-hint";
 
 vi.mock("./account-passkey-hint", () => ({ rememberAccountPasskey: vi.fn() }));
@@ -63,7 +68,10 @@ beforeEach(() => {
 	wallet.getWallet.mockResolvedValue(null);
 	wallet.connect.mockResolvedValue({ credentialId: attestation.id });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 it("registers the verified email account key for review without wallet work or assertion", async () => {
 	const fetch = fetcher();
@@ -267,7 +275,7 @@ it("enrolls with the server device options before opening the exact same key's w
 	expect(wallet.connect).toHaveBeenCalledExactlyOnceWith({
 		expectedIdentity: { ...user, sessionExpiresAt },
 		credentialId: attestation.id,
-		signal,
+		signal: wallet.getWallet.mock.calls[0]![0].signal,
 	});
 	expect(wallet.connect.mock.invocationCallOrder[0]).toBeGreaterThan(
 		create.mock.invocationCallOrder[0]!,
@@ -297,7 +305,7 @@ it.each(["failure", "cancellation", "pending"])(
 		expect(wallet.connect).toHaveBeenLastCalledWith({
 			expectedIdentity: { ...user, sessionExpiresAt },
 			credentialId: attestation.id,
-			signal,
+			signal: wallet.getWallet.mock.calls.at(-1)![0].signal,
 		});
 		expect(create).toHaveBeenCalledOnce();
 		expect(
@@ -311,6 +319,121 @@ it("adds a secondary passkey without replacing or asserting the immutable ready 
 	await createEmailAccountPasskey({ signal: new AbortController().signal }, fetcher());
 	expect(create).toHaveBeenCalledOnce();
 	expect(wallet.connect).not.toHaveBeenCalled();
+});
+
+it.each(["session", "wallet-read", "connect"])(
+	"times out Finish wallet setup during %s and retains same-key recovery",
+	async (stage) => {
+		vi.useFakeTimers();
+		const fetch = fetcher();
+		const original = fetch.getMockImplementation()!;
+		let hangingSignal: AbortSignal | undefined;
+		let finishLate!: (value: unknown) => void;
+		const hang = (signal: AbortSignal) => {
+			hangingSignal = signal;
+			return new Promise((resolve) => {
+				finishLate = resolve;
+			});
+		};
+		if (stage === "session")
+			fetch.mockImplementation((_, init) => hang(init!.signal as AbortSignal) as Promise<Response>);
+		else if (stage === "wallet-read")
+			wallet.getWallet.mockImplementation(({ signal }) => hang(signal));
+		else wallet.connect.mockImplementation(({ signal }) => hang(signal));
+		const attempt = finishAccountPasskeyWallet(
+			{ options, credentialId: attestation.id, expectedIdentity: user },
+			new AbortController().signal,
+			fetch,
+		).catch((cause) => cause);
+		await vi.advanceTimersByTimeAsync(30_000);
+		const error = await attempt;
+		expect(error).toBeInstanceOf(AccountPasskeyWalletPendingError);
+		expect(error.message).toContain("setup timed out. Try again with the same passkey");
+		expect(error.credentialId).toBe(attestation.id);
+		expect(error.expectedIdentity).toEqual(user);
+		expect(hangingSignal?.aborted).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+		const calls = wallet.connect.mock.calls.length;
+		finishLate(stage === "session" ? Response.json({ expiresAt: sessionExpiresAt, user }) : null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(wallet.connect).toHaveBeenCalledTimes(calls);
+		fetch.mockImplementation(original);
+		wallet.getWallet.mockResolvedValue(null);
+		wallet.connect.mockResolvedValue({ credentialId: attestation.id });
+		await expect(error.resume({ signal: new AbortController().signal })).resolves.toEqual({
+			...user,
+			sessionExpiresAt,
+		});
+		expect(wallet.connect).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				credentialId: attestation.id,
+				expectedIdentity: { ...user, sessionExpiresAt },
+			}),
+		);
+		expect(fetch.mock.calls.every(([url]) => String(url).endsWith("/session"))).toBe(true);
+		expect(create).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	},
+);
+
+it("shares one deadline between Finish wallet setup reads and nested connect", async () => {
+	vi.useFakeTimers();
+	wallet.getWallet.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				setTimeout(() => resolve(null), 20_000);
+			}),
+	);
+	wallet.connect.mockImplementation(({ signal }) =>
+		withAccountWalletSetupTimeout(signal, async () => new Promise(() => {})),
+	);
+	const attempt = finishAccountPasskeyWallet(
+		{ options, credentialId: attestation.id, expectedIdentity: user },
+		new AbortController().signal,
+		fetcher(),
+	).catch((cause) => cause);
+	await vi.advanceTimersByTimeAsync(20_000);
+	expect(wallet.connect).toHaveBeenCalledOnce();
+	expect(vi.getTimerCount()).toBe(1);
+	await vi.advanceTimersByTimeAsync(10_000);
+	const error = await attempt;
+	expect(error).toBeInstanceOf(AccountPasskeyWalletPendingError);
+	expect(error.message).toContain("setup timed out");
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("retains the caller cancellation reason in Finish wallet setup recovery", async () => {
+	vi.useFakeTimers();
+	const controller = new AbortController();
+	const cause = new Error("Caller cancelled setup");
+	const fetch = fetcher().mockReturnValue(new Promise(() => {}));
+	const attempt = finishAccountPasskeyWallet(
+		{ options, credentialId: attestation.id, expectedIdentity: user },
+		controller.signal,
+		fetch,
+	).catch((error) => error);
+	controller.abort(cause);
+	const error = await attempt;
+	expect(error).toBeInstanceOf(AccountPasskeyWalletPendingError);
+	expect(error.cause).toBe(cause);
+	expect(error.credentialId).toBe(attestation.id);
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("preserves the timeout message and recovery through an application error wrapper", async () => {
+	const resume = vi.fn(async () => user);
+	const timeout = new AccountWalletSetupTimeoutError();
+	const inner = new AccountPasskeyWalletPendingError(attestation.id, user, resume, timeout);
+	const outer = new AccountPasskeyWalletPendingError(
+		attestation.id,
+		user,
+		(input) => inner.resume(input),
+		inner,
+	);
+	expect(outer.message).toBe(timeout.message);
+	expect(outer.credentialId).toBe(attestation.id);
+	await expect(outer.resume({ signal: new AbortController().signal })).resolves.toEqual(user);
+	expect(resume).toHaveBeenCalledOnce();
 });
 
 it("keeps recovery bound to the original identity after enrollment and across retries", async () => {
