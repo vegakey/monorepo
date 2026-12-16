@@ -131,7 +131,6 @@ async function timeOutWalletSession(f: ReturnType<typeof setup>) {
 	f.fetcher.mockImplementation((url, init) => {
 		if (url.endsWith("/registration-verify")) committed = true;
 		if (committed && holdSessions && url.endsWith("/session"))
-			// Model a fetcher that ignores AbortSignal, even after the setup deadline.
 			return new Promise<Response>((resolve) => heldSessions.push(resolve));
 		return original(url, init);
 	});
@@ -145,8 +144,6 @@ async function timeOutWalletSession(f: ReturnType<typeof setup>) {
 	});
 	await vi.waitFor(() => expect(heldSessions).toHaveLength(1));
 	await vi.advanceTimersByTimeAsync(30_000);
-	// Assert settlement before awaiting: a recovery session read must not extend
-	// the setup deadline, even if that read also ignores cancellation.
 	expect(error).toBeInstanceOf(AccountPasskeyWalletPendingError);
 	await result;
 	if (!(error instanceof AccountPasskeyWalletPendingError)) throw error;

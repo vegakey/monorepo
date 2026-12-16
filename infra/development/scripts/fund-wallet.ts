@@ -34,7 +34,6 @@ function object(value: unknown): Record<string, unknown> {
 export interface FundWalletOptions {
 	env?: Readonly<Record<string, string | undefined>>;
 	fetch?: typeof fetch;
-	/** Deployment bootstrap only: use Surfpool's private Railway gateway. */
 	privateGateway?: boolean;
 	/** Injectable polling delay for focused tests. */
 	wait?: (milliseconds: number) => Promise<void>;

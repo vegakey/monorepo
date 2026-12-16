@@ -369,7 +369,6 @@ it.each([
 	expect(hangingSignal?.aborted).toBe(true);
 	expect(vi.getTimerCount()).toBe(0);
 	const calls = fetcher.mock.calls.length;
-	// A late transport failure is observed and cannot restart this attempt.
 	rejectLate(new Error("Late transport failure"));
 	await vi.advanceTimersByTimeAsync(1_000);
 	expect(fetcher).toHaveBeenCalledTimes(calls);

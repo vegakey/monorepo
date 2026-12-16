@@ -8,7 +8,6 @@ const PUBLIC_GENESIS_HASHES = new Set([
 	"4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
 ]);
 
-/** Fund the configured API payer before the new development deployment goes live. */
 export async function fundAccountWallet(
 	env: Readonly<Record<string, string | undefined>> = process.env,
 	options: Pick<FundWalletOptions, "fetch" | "wait" | "maxStatusChecks"> = {},

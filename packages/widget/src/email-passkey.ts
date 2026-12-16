@@ -117,7 +117,6 @@ export async function finishAccountPasskeyWallet(
 					signal: setupSignal,
 				});
 				setupSignal.throwIfAborted();
-				// Secondary enrollment cannot replace the existing immutable wallet root.
 				if (!existing)
 					await service.connect({ expectedIdentity: user, credentialId, signal: setupSignal });
 				setupSignal.throwIfAborted();

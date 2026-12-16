@@ -10,13 +10,11 @@ export class AccountWalletSetupTimeoutError extends Error {
 	}
 }
 
-/** Bounds a foreground setup attempt, including work that ignores signal cancellation. */
 export async function withAccountWalletSetupTimeout<T>(
 	callerSignal: AbortSignal,
 	setup: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
 	callerSignal.throwIfAborted();
-	// A finish/resume attempt and its nested connect share one deadline.
 	if (setupSignals.has(callerSignal)) return setup(callerSignal);
 	const budget = new AbortController();
 	const timer = setTimeout(
@@ -27,7 +25,6 @@ export async function withAccountWalletSetupTimeout<T>(
 	setupSignals.add(signal);
 	let onAbort: (() => void) | undefined;
 	try {
-		// Observe the abandoned operation's eventual result as well as cancellation.
 		const result = await new Promise<T>((resolve, reject) => {
 			onAbort = () => reject(signal.reason);
 			signal.addEventListener("abort", onAbort, { once: true });
@@ -36,7 +33,6 @@ export async function withAccountWalletSetupTimeout<T>(
 		signal.throwIfAborted();
 		return result;
 	} catch (cause) {
-		// Preserve the caller's cancellation reason, including a simultaneous timeout.
 		callerSignal.throwIfAborted();
 		throw cause;
 	} finally {
