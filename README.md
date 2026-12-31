@@ -52,7 +52,7 @@ See [agent skill setup](skills/README.md) for installation and
 | [crates/cli](crates/cli)                                             | Rust `vega` binary and local stdio MCP server.                                                                                                                   |
 | [programs/vega](programs/vega)                                       | Solana program in `src/`, Rust tests in `tests/`, localnet/generation scripts in `scripts/`, IDL in `idl/`, and generated Rust/TypeScript clients in `clients/`. |
 | [programs/playground-grant-caller](programs/playground-grant-caller) | Companion program for exercising grants through CPI.                                                                                                             |
-| [../verification](../verification/README.md)   | Vega helper contracts, current lemma index, and verification runners.                                                                                            |
+| [../verification](https://github.com/vegakey/verification/blob/main/README.md)   | Vega helper contracts, current lemma index, and verification runners.                                                                                            |
 | [examples](examples)                                                 | Vanilla, React, and Next.js wallet-session starters, with shared integration code in `shared/`.                                                                  |
 | [examples/ios-app](examples/ios-app/README.md)                       | Vega native iOS example using the local VegaKey SDK for passkey authentication, wallet setup, and SOL payments.                                                  |
 | [infra/development](infra/development/README.md)                     | Alchemy/Railway hosted development stack, Dockerfiles, Surfpool runtime, and deployment checks.                                                                  |
@@ -406,7 +406,7 @@ previous deployment. Do not delete retained state to retry an uncertain operatio
 ## Formal verification
 
 Proofs, specifications, runners and local evidence live in the separate sibling
-[verification repository](../verification/README.md). Its requests capture the
+[verification repository](https://github.com/vegakey/verification/blob/main/README.md). Its requests capture the
 actual Rust in this monorepo. The monorepo's `just program-verify` and
 `just program-verify-receipt RECEIPT_PATH` commands delegate to that repository;
 local receipts live at `../verification/target/<target>/receipt.json`. The
@@ -420,8 +420,8 @@ equality and authorization byte helpers. The revised root-nonce and policy-check
 candidates still need fresh capture and kernel replay; their old receipts do not
 verify the current source. The six public grant-policy roots remain incomplete.
 
-See the [current lemma index](../verification/LEMMAS.md) for theorem
-names and exact scope, the [verification status](../verification/STATUS.md)
+See the [current lemma index](https://github.com/vegakey/verification/blob/main/LEMMAS.md) for theorem
+names and exact scope, the [verification status](https://github.com/vegakey/verification/blob/main/STATUS.md)
 for evidence and pending checks, and [coverage docs](apps/docs/content/accounts/formal-verification.mdx)
 for the remaining application properties.
 
@@ -429,7 +429,7 @@ Verification assumes correct SVM execution, account isolation, PDA signing rules
 and conditional transaction rollback. Vega must still prove its authorization,
 account binding, exact CPI construction and state changes. The first complete
 path planned is native-authority execution of one direct SOL transfer; see the
-[strategy](../verification/STRATEGY.md). No deployed-program or complete
+[strategy](https://github.com/vegakey/verification/blob/main/STRATEGY.md). No deployed-program or complete
 grant-executor theorem is claimed.
 
 ## Program deployments
