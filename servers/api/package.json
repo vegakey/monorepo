@@ -1,0 +1,20 @@
+{
+	"name": "@vegakey/api-server",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "just api-build",
+		"dev": "just api-dev",
+		"start": "just api-start",
+		"typecheck": "just api-typecheck"
+	},
+	"dependencies": {
+		"@vegakey/runtime-config": "workspace:*",
+		"@vegakey/server-runtime": "workspace:*"
+	},
+	"devDependencies": {
+		"typescript": "^5.8.3"
+	}
+}

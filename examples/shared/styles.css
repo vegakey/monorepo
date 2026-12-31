@@ -1,0 +1,18 @@
+@import "@vegakey/design-system/styles.css";
+[data-vegakey-design-system] {
+	max-width: calc(var(--vegakey-grid) * 88);
+	margin: var(--vegakey-space-4) auto;
+	padding: var(--vegakey-space-3);
+	color: var(--vegakey-text);
+}
+button,
+input {
+	font: inherit;
+	padding: var(--vegakey-space-1) var(--vegakey-space-2);
+	margin: var(--vegakey-space-1);
+	border: 1px solid currentColor;
+	border-radius: var(--vegakey-radius-sm);
+}
+label {
+	display: block;
+}

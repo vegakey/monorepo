@@ -1,0 +1,49 @@
+---
+title: MCP protocol and results
+description: Shared transport, result and recovery contract for native wallet tools.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+The local stdio server uses the key path, RPC, payer, account service and origin
+selected at startup. Tool calls cannot replace them. No remote HTTP MCP or OAuth
+endpoint is available. Follow [Connect an MCP client](/agent-mcp) for setup and
+[choose a tool](/agent-mcp#choose-tool-access) for generated schemas.
+
+<a id="tool-reference"></a>
+
+## Protocol
+
+The server supports MCP `2025-06-18` over local stdio, with one JSON-RPC object
+per line. Frames may contain at most 131,072 bytes including the newline;
+oversized or unterminated frames close the transport. Calls execute serially,
+with 32 calls initially and one call per second refilled. Throttling never retries.
+
+## Results
+
+Every completed native call returns a `content` array with one text item, `structuredContent` and `isError`. The text is a JSON serialization of the same structured value. The generated response panels document this complete call-result object. These documentation schemas describe actual native results; the live `tools/list` currently advertises input schemas and annotations without output schemas.
+
+Read each tool's generated result schema for fields, units and bounds.
+Wallet reports configured policy limits; status reports remaining authority,
+which does not approve any particular instruction. In trusted-program mode,
+placeholder native/token restrictions do not impose a financial cap.
+
+Mutations return `submitted`, a signature and a reconciliation instruction.
+Activation may return `active` with a null signature for an already-active signer.
+Submission is not finalized settlement. Call `vega_reconcile` before another
+mutation or after a transport failure: `pending` keeps the journal; `confirmed`
+or `failed` settles it. `none` returns the retained `lastResult` or null when
+there is no journal. Reconciliation never resends. A repeated transfer after
+settlement is a new transfer. See [transaction recovery](/cli-wallet#recovery).
+
+## Errors and recovery
+
+| Result                 | Meaning                                            | Next step                                                                            |
+| ---------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| JSON-RPC `-32700`      | Invalid JSON or frame bound failure                | Correct the frame. Reconnect if transport closed.                                    |
+| JSON-RPC `-32600`      | Invalid request or repeated initialization         | Correct the envelope or client lifecycle.                                            |
+| JSON-RPC `-32002`      | Initialization incomplete                          | Complete the handshake.                                                              |
+| JSON-RPC `-32601`      | Unsupported method                                 | Use a supported MCP method.                                                          |
+| JSON-RPC `-32602`      | Invalid params, unknown tool or disabled tool      | Correct the arguments or configured tool exposure.                                   |
+| `result.isError: true` | Native command failed or the call was rate limited | Inspect `structuredContent.error`. Reconcile an uncertain mutation before a new one. |
+
+Native failures expose a bounded sanitized message rather than credential, RPC or private-path error chains. Cancellation or disconnect cannot reverse a broadcast. Do not automatically retry mutations. The signed journal blocks new mutations until reconciliation resolves the retained outcome. See [grant lifecycle](/grant-lifecycle) and [errors](/errors) for recovery guidance.

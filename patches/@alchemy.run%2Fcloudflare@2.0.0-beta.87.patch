@@ -1,0 +1,183 @@
+diff --git a/lib/DNS/RecordList.d.ts b/lib/DNS/RecordList.d.ts
+--- a/lib/DNS/RecordList.d.ts
++++ b/lib/DNS/RecordList.d.ts
+@@ -13,7 +13,7 @@
+      */
+     zone?: string;
+     /**
+-     * Records to publish. Always DNS-only (never proxied).
++     * Records to publish. DNS-only unless `proxied` is enabled.
+      *
+      * - `CNAME` — overwrites any record at the name (one CNAME per name).
+      * - `A` / `AAAA` — the name's addresses of that type converge to exactly
+@@ -22,6 +22,12 @@
+      *   the name.
+      */
+     records: DnsRecord[];
++    /**
++     * Proxy A, AAAA and CNAME records through Cloudflare. TXT stays DNS-only.
++     * Proxied records use automatic TTL.
++     * @default false
++     */
++    proxied?: boolean;
+ }
+ /** One record published by a {@link RecordList}. */
+ export interface RecordListEntry {
+@@ -35,6 +41,8 @@
+     value: string;
+     /** TTL in seconds (`1` = automatic). */
+     ttl: number;
++    /** Desired proxy status; omitted in state written before proxy support. */
++    proxied?: boolean;
+ }
+ export interface RecordListAttributes {
+     /** Every record this list currently publishes. */
+@@ -49,7 +57,7 @@
+  * This is the resource a `Cloudflare.DNS.Adapter()` declares for
+  * `domain.dns` record publication (see
+  * [DNS Adapters](/infrastructure-as-code/dns-adapters)). Records are
+- * DNS-only, the zone of each record is inferred from its name unless
++ * DNS-only by default, the zone of each record is inferred from its name unless
+  * `zone` is set, and only the records the list published are removed when
+  * they leave the list or the list is destroyed.
+  * ### Publishing Records
+diff --git a/lib/DNS/RecordList.js b/lib/DNS/RecordList.js
+--- a/lib/DNS/RecordList.js
++++ b/lib/DNS/RecordList.js
+@@ -13,7 +13,7 @@
+  * This is the resource a `Cloudflare.DNS.Adapter()` declares for
+  * `domain.dns` record publication (see
+  * [DNS Adapters](/infrastructure-as-code/dns-adapters)). Records are
+- * DNS-only, the zone of each record is inferred from its name unless
++ * DNS-only by default, the zone of each record is inferred from its name unless
+  * `zone` is set, and only the records the list published are removed when
+  * they leave the list or the list is destroyed.
+  * ### Publishing Records
+@@ -69,7 +69,7 @@
+                     name,
+                     content: entry.value,
+                     ttl: entry.ttl,
+-                    proxied: false,
++                    proxied: entry.proxied ?? false,
+                 });
+             }
+             else {
+@@ -80,12 +80,12 @@
+                     name,
+                     content: entry.value,
+                     ttl: entry.ttl,
+-                    ...(type === "TXT" ? {} : { proxied: false }),
++                    ...(type === "TXT" ? {} : { proxied: entry.proxied ?? false }),
+                 })
+                     .pipe(Effect.catchTag("DnsRecordAlreadyExists", () => Effect.void));
+             }
+         }
+-        else if (existing.ttl !== entry.ttl || (type !== "TXT" && (existing.proxied ?? false))) {
++        else if (existing.ttl !== entry.ttl || (type !== "TXT" && (existing.proxied ?? false) !== (entry.proxied ?? false))) {
+             yield* dns.updateRecord({
+                 zoneId,
+                 dnsRecordId: existing.id,
+@@ -93,7 +93,7 @@
+                 name,
+                 content: entry.value,
+                 ttl: entry.ttl,
+-                ...(type === "TXT" ? {} : { proxied: false }),
++                ...(type === "TXT" ? {} : { proxied: entry.proxied ?? false }),
+             });
+         }
+     }
+@@ -142,7 +142,8 @@
+                 name,
+                 type: record.type,
+                 value: normalizeValue(record.type, record.value),
+-                ttl: record.ttl ?? 1,
++                ttl: record.type !== "TXT" && news.proxied ? 1 : (record.ttl ?? 1),
++                proxied: record.type !== "TXT" && (news.proxied ?? false),
+             };
+             if (entry.type === "CNAME") {
+                 for (const [key, existing] of desiredByKey) {
+diff --git a/src/DNS/RecordList.ts b/src/DNS/RecordList.ts
+--- a/src/DNS/RecordList.ts
++++ b/src/DNS/RecordList.ts
+@@ -17,7 +17,7 @@
+    */
+   zone?: string;
+   /**
+-   * Records to publish. Always DNS-only (never proxied).
++   * Records to publish. DNS-only unless `proxied` is enabled.
+    *
+    * - `CNAME` — overwrites any record at the name (one CNAME per name).
+    * - `A` / `AAAA` — the name's addresses of that type converge to exactly
+@@ -26,6 +26,12 @@
+    *   the name.
+    */
+   records: DnsRecord[];
++  /**
++   * Proxy A, AAAA and CNAME records through Cloudflare. TXT stays DNS-only.
++   * Proxied records use automatic TTL.
++   * @default false
++   */
++  proxied?: boolean;
+ }
+ 
+ /** One record published by a {@link RecordList}. */
+@@ -40,6 +46,8 @@
+   value: string;
+   /** TTL in seconds (`1` = automatic). */
+   ttl: number;
++  /** Desired proxy status; omitted in state written before proxy support. */
++  proxied?: boolean;
+ }
+ 
+ export interface RecordListAttributes {
+@@ -63,7 +71,7 @@
+  * This is the resource a `Cloudflare.DNS.Adapter()` declares for
+  * `domain.dns` record publication (see
+  * [DNS Adapters](/infrastructure-as-code/dns-adapters)). Records are
+- * DNS-only, the zone of each record is inferred from its name unless
++ * DNS-only by default, the zone of each record is inferred from its name unless
+  * `zone` is set, and only the records the list published are removed when
+  * they leave the list or the list is destroyed.
+  * ### Publishing Records
+@@ -136,7 +144,7 @@
+             name,
+             content: entry.value,
+             ttl: entry.ttl,
+-            proxied: false,
++            proxied: entry.proxied ?? false,
+           });
+         } else {
+           yield* dns
+@@ -146,11 +154,11 @@
+               name,
+               content: entry.value,
+               ttl: entry.ttl,
+-              ...(type === "TXT" ? {} : { proxied: false }),
++              ...(type === "TXT" ? {} : { proxied: entry.proxied ?? false }),
+             })
+             .pipe(Effect.catchTag("DnsRecordAlreadyExists", () => Effect.void));
+         }
+-      } else if (existing.ttl !== entry.ttl || (type !== "TXT" && (existing.proxied ?? false))) {
++      } else if (existing.ttl !== entry.ttl || (type !== "TXT" && (existing.proxied ?? false) !== (entry.proxied ?? false))) {
+         yield* dns.updateRecord({
+           zoneId,
+           dnsRecordId: existing.id,
+@@ -158,7 +166,7 @@
+           name,
+           content: entry.value,
+           ttl: entry.ttl,
+-          ...(type === "TXT" ? {} : { proxied: false }),
++          ...(type === "TXT" ? {} : { proxied: entry.proxied ?? false }),
+         });
+       }
+     }
+@@ -236,7 +244,8 @@
+           name,
+           type: record.type,
+           value: normalizeValue(record.type, record.value),
+-          ttl: record.ttl ?? 1,
++          ttl: record.type !== "TXT" && news.proxied ? 1 : (record.ttl ?? 1),
++          proxied: record.type !== "TXT" && (news.proxied ?? false),
+         };
+         if (entry.type === "CNAME") {
+           for (const [key, existing] of desiredByKey) {

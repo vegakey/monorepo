@@ -1,0 +1,76 @@
+---
+title: Grant lifecycle
+description: Enroll a native delegate and implement exact grant revocation through a custom host.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+The account client implements root-backed setup and SOL sends. Scoped enrollment, activation and revocation belong to your host's program/service adapter. Follow [Owner approvals and grants](/owner-approvals-and-grants) for the authority protocol.
+
+## Connect a native agent
+
+An unattended agent keeps its own key. Follow [Connect an agent](/agent-wallet) for CLI login, retained delivery and activation. Your native host validates the device request/key, reviews canonical policy and obtains fresh root approval. Retain the device/enrollment operation IDs across interruptions; typed agent screens do not implement enrollment routes.
+
+## Connect an iOS delegate
+
+For an iPhone-held delegate, create a local credential protected by a pinned PRF-capable passkey:
+
+```swift
+import AuthenticationServices
+import Foundation
+import Vegakey
+
+@MainActor
+func createDelegate(
+    window: ASPresentationAnchor,
+    enrolledCredentialID: Data,
+    deploymentWalletScope: String
+) async throws -> VegaSigningCredential {
+    let passkeys = try VegaPasskeyClient(
+        relyingPartyID: "account.example.com",
+        expectedOrigin: "https://account.example.com",
+        provider: ApplePasskeyProvider(presentationAnchor: { window })
+    )
+    let signer = try VegaPasskeySoftwareSigner(
+        client: passkeys,
+        credentialID: enrolledCredentialID,
+        keychainService: "com.example.app.vega.delegate.prf"
+    )
+    return try await signer.createCredential(
+        algorithm: .es256,
+        scope: deploymentWalletScope,
+        purpose: .delegate
+    )
+}
+```
+
+Save the complete credential metadata and protector/store binding before enrollment. Credential creation grants no authority; your host must obtain root approval for the exact key/policy, submit enrollment and verify finalized binding. A cryptographic signer then needs possession activation. Native wallet-address/PDA grants instead use runtime signer privilege.
+
+<a id="preserve-the-exact-binding" />
+<a id="understand-the-limits" />
+
+## Approve prepared operations
+
+Reopen the original credential with the same passkey, RP/origin and Keychain service. Use [the signing example](/ios-signing#reopen-approve-and-normalize) to approve the exact prepared digest and normalize its proof. The host owns the immutable preparation, complete public grant/deployment binding and fresh chain checks described by [Transaction execution](/transaction-execution).
+
+## Reconcile before retrying
+
+Persist the operation ID and exact preparation before approval, then signed wire/signature and expiry before broadcast. Reconcile that same operation after a timeout or restart before another mutation. Custom grant journals belong to your host; the account client has no generic grant-operation facade.
+
+For built-in SOL sends use [wallet recovery](/ios/session-lifecycle#recover-a-durable-operation). For rotating keys also follow [Winternitz recovery](/ios/signing#winternitz-recovery): a burned key must never be reused.
+
+## Revoke the authority you issued
+
+Sign-out, client closure and local key deletion do not revoke a grant. The Swift account client has no grant-revocation method. In your host:
+
+1. Read finalized grants and exact revisions into `VegaNativePortalGrants`.
+2. Handle `.native(.portal(.revokeGrant(review)))`. Check `review.isCurrent(in: portalState, contextId: currentContextID)` and fresh chain facts. Bind the review to the same signer/policy revision, including replacement at the same address.
+3. Prepare under a retained operation ID, obtain fresh root approval, submit and reconcile. Report success only after finalized revocation and a finalized read of that same revision as revoked.
+4. Publish updated `getPresentation()` state before returning or throwing; refresh after external changes.
+
+Revocation stops future execution; it cannot reverse prior effects or rights created elsewhere. Confirm old revocation before treating a replacement as sole authority. [Grant cleanup](/grant-closures) covers policy cleanup versus signer closure.
+
+## Use generic provider grants
+
+`VegaModalAgentAccess`, `VegaAgentScope` and `VegaModalAgentGrant` can describe provider-backed access. The default store does not implement those services. Enforce [the provider contract](/sdk-reference#provider-contract) separately from onchain grants.
+
+Continue with [Manage sessions](/ios/session-lifecycle).

@@ -1,0 +1,248 @@
+---
+title: Send payments
+description: Approve a bounded payment policy and send SOL or plain SPL tokens from a wallet vault.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `wallet.operations.transfer` for native SOL and `wallet.transferToken` for a
+checked transfer between existing token accounts. Both spend from the approved
+vault under its delegate's policy. The configured payer or sponsor funds fees
+and rent separately.
+
+Start with [Your first transaction](/first-transaction), then
+[fund the vault](/fund-your-wallet). Reuse its trusted deployment and fee-payer
+configuration. These examples use the browser wallet client from
+`@vegakey/sdk/wallet-session`; [React and Next.js](/react-and-nextjs) shows how to
+own that client in an app. An identity cookie or
+[backend authentication](/backend-authentication) does not authorize a payment.
+The complete [maintained payment example](https://github.com/vegakey/monorepo/blob/HEAD/apps/docs/examples/payments.ts)
+contains the imports and functions shown below.
+
+## Choose the payment and its authority
+
+Before approval, verify the recipient, deployment, asset and exact amount. For
+SOL, the recipient is the destination wallet address. For tokens, retain both the
+recipient owner and its token-account address: the policy allows the **owner**,
+while `transferToken` receives the **token account**.
+
+An active SOL-only grant can cover the SOL example when its remaining policy
+allows it. To send the plain SPL token from the funding guide, request a policy
+that includes that exact mint and original SPL Token program. The following
+request allows four transfers over one hour, with cumulative limits of 0.05 SOL
+and five tokens to one recipient owner:
+
+```ts
+import type { createVegakeyWalletSessionClient } from "@vegakey/sdk/wallet-session";
+import { nativeWalletPermissions, owners, sol, tokenUnits } from "@vegakey/sdk/passkey-wallet";
+type PaymentWallet = ReturnType<typeof createVegakeyWalletSessionClient>;
+```
+
+{/* docs-example: examples/payments.ts#paymentPolicy */}
+
+```ts
+export function paymentPolicy(
+	recipientOwner: string,
+	mint: string,
+	verifiedDecimals: number,
+	chainTime: bigint,
+) {
+	return nativeWalletPermissions.transfers({
+		validFrom: chainTime,
+		validUntil: chainTime + 3600n,
+		maxTransactions: 4n,
+		nativeSol: { total: sol("0.05") },
+		tokens: {
+			kind: "exact",
+			rules: [
+				{
+					program: "spl-token",
+					mint,
+					totalRawAmount: tokenUnits("5", verifiedDecimals),
+				},
+			],
+			token2022Profile: 0,
+		},
+		recipients: owners([recipientOwner]),
+	});
+}
+```
+
+Supply finalized chain time in Unix seconds and the decimals read from the mint.
+For a connected wallet, read its fresh `snapshot.chainTime` after read-only
+restoration. Build the policy before the approval gesture, then pass it to
+`wallet.authorize({ policy })` directly in the click handler using the
+[Connect approval flow](/typescript-sdk#request-specific-permissions).
+
+A policy is immutable after enrollment. If your existing scope already holds a
+SOL-only grant, create another client with the same trusted configuration and a
+new stable `scope` for this payment grant; preserve the old scope for recovery.
+Do not call `authorize` on an occupied scope to change its permissions. Keep the
+same account pin, and verify the newly approved vault is the vault you funded.
+[Activate the approved grant](/typescript-sdk#restore-and-activate) with its own
+persisted operation ID and wait for its outcome before a payment.
+
+The policy caps gross outgoing units across source accounts. Deposits do not
+refill the caps. An `active` status or an allowed preflight is an observation;
+execution still checks current authority, expiry, counters, budgets and accounts.
+Use [Grant permissions](/program-permissions) for other policy choices.
+
+## Send 0.01 SOL
+
+Persist one payment `operationId` with your order or application action before
+calling this function. Pass the canonical recipient address reviewed above:
+
+{/* docs-example: examples/payments.ts#sendSolPayment */}
+
+```ts
+export async function sendSolPayment(
+	wallet: PaymentWallet,
+	operationId: string,
+	recipientOwner: string,
+) {
+	const operation = await wallet.operations.transfer({
+		operationId,
+		recipient: recipientOwner,
+		lamports: sol("0.01"),
+	});
+	return operation.wait();
+}
+```
+
+`sol("0.01")` produces exactly `10_000_000n` lamports. The helper builds a
+System Program transfer from the approved vault. It does not use the wallet
+state account or the fee payer as the spending source.
+
+Render success only for a `"confirmed"` operation outcome and retain its
+signature. A returned `"failed"` outcome needs review. A timeout or abort requires
+[recovery of the same operation](/session-lifecycle#recover-a-durable-operation).
+On the local ledger, you can also inspect the saved signature and balances:
+
+```sh
+solana confirm PAYMENT_SIGNATURE --commitment finalized --url "$RPC_URL"
+solana balance "$VAULT_ADDRESS" --commitment finalized --url "$RPC_URL"
+solana balance "$RECIPIENT_OWNER" --commitment finalized --url "$RPC_URL"
+```
+
+With no other activity, the vault loses 0.01 SOL and the recipient gains 0.01
+SOL. Transaction fees debit the payer separately.
+
+## Prepare the SPL recipient account
+
+Continue with the initialized, non-native original SPL mint and funded
+`VAULT_TOKEN_ACCOUNT` from [Fund your wallet](/fund-your-wallet#prepare-and-fund-a-plain-spl-token-account).
+Set `RECIPIENT_OWNER` to the canonical wallet owner you allowed in the policy.
+Create its ATA in a separate operator-paid transaction before the payment:
+
+```sh
+RECIPIENT_OWNER=YOUR_REVIEWED_RECIPIENT_OWNER
+spl-token create-account "$MINT" --owner "$RECIPIENT_OWNER" \
+  --fee-payer "$PAYER_KEYPAIR" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+If the ATA already exists, inspect it rather than attempting another creation.
+Save the printed address as `RECIPIENT_TOKEN_ACCOUNT`, wait for the creation
+signature to finalize, and verify the account:
+
+```sh
+RECIPIENT_TOKEN_ACCOUNT=YOUR_RECIPIENT_TOKEN_ACCOUNT
+spl-token display "$MINT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+spl-token display "$VAULT_TOKEN_ACCOUNT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+spl-token display "$RECIPIENT_TOKEN_ACCOUNT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+Both token accounts must be initialized, unfrozen, owned by the selected token
+program and contain the same mint. The source's token authority must be the
+approved vault, without a delegate or delegated amount; an optional close
+authority must also be that vault. The destination's token authority must be
+`RECIPIENT_OWNER`. Check the source balance covers the payment.
+
+The vault is an off-curve PDA. Derive its ATA with the vault, mint and selected
+token program, permitting an off-curve owner in helpers that require it. Do not
+derive the source from `walletStateAddress` or the browser delegate. Existing
+non-associated accounts can also work if all authority and policy checks pass.
+
+ATA creation is outside the scoped direct-transfer payment. Its operator needs
+SOL for rent and fees. `transferToken` neither creates nor funds accounts, and
+adding ATA-creation instructions to this direct-transfer grant will reject.
+
+## Send 1.25 plain SPL tokens
+
+Pass the mint's verified decimals, the existing vault token account as `source`
+and the existing recipient token account as `destination`. Persist a different
+operation ID from the SOL payment:
+
+{/* docs-example: examples/payments.ts#sendSplPayment */}
+
+```ts
+export function sendSplPayment(
+	wallet: PaymentWallet,
+	operationId: string,
+	mint: string,
+	verifiedDecimals: number,
+	source: string,
+	destination: string,
+) {
+	return wallet.transferToken({
+		operationId,
+		programAddress: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+		mint,
+		decimals: verifiedDecimals,
+		source,
+		destination,
+		amount: tokenUnits("1.25", verifiedDecimals),
+	});
+}
+```
+
+For the six-decimal local mint, the amount is exactly `1_250_000n` raw units.
+Decimal strings avoid floating-point rounding. The SDK rejects zero, fractional
+base units and amounts above u64. The helper builds `TransferChecked` with the
+vault as authority, reads finalized token accounts and checks the policy before
+execution. It does not guess mint metadata or choose accounts.
+
+The top-level `transferToken` returns `Promise<string | undefined>`; a confirmed
+repeat of the same operation returns its saved signature. To render or recover
+its durable state, use
+`wallet.operations.get(operationId)` and the returned handle's `reconcile()` or
+`wait()` as described in [Manage sessions](/session-lifecycle#recover-a-durable-operation).
+After a confirmed outcome, inspect the signature and both token balances:
+
+```sh
+solana confirm TOKEN_PAYMENT_SIGNATURE --commitment finalized --url "$RPC_URL"
+spl-token display "$VAULT_TOKEN_ACCOUNT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+spl-token display "$RECIPIENT_TOKEN_ACCOUNT" --program-id "$TOKEN_PROGRAM" --url "$RPC_URL"
+```
+
+For the fresh local fixture with ten source tokens and an empty destination,
+the balances should now be 8.75 and 1.25 tokens respectively.
+
+The SDK uses web3.js v3 internally. These examples infer the client type from its
+public factory and use its transfer helpers directly. If you build custom
+instructions for `execute`, use SDK-compatible web3.js v3 instruction types;
+see [instruction inputs](/wallet-session-reference#execute-instructions).
+
+## Recover before another payment
+
+Retain the same operation ID and exact payment inputs through a timeout, closed
+tab or lost response. An unresolved operation blocks later mutations. Reconcile
+that ID; changing the ID can create a second payment. Reusing it with different
+instructions rejects. See [durable operation handles](/wallet-session-reference#durable-operation-handles)
+for terminal outcomes, capacity limits and recovery errors, and
+[Grant lifecycle](/grant-lifecycle#revoke-the-authority-you-issued) to end access.
+
+For a custom payment review UI, `onApprovePayment` must perform the authorized
+transfer and resolve only after authoritative confirmation. Display fields are
+not authority and the SDK has no `sendPayment` method. The
+[payment request surface](/pages#payment-request-and-payment-ready) documents the
+host contract.
+
+## Token-2022 limitations
+
+The policy and helper above deliberately select original SPL Token. For
+Token-2022, use its exact program address, accounts derived for that program and
+an explicit supported profile in the approved policy. Profile `0` excludes
+Token-2022; `1` supports the basic profile and `2` the supported metadata profile.
+This is not blanket extension support: transfer fees, hooks, confidential
+transfers and unsupported mint/account extensions reject. Verify the complete
+mint and account layouts before requesting authority or funding them. See
+[transfer permissions](/program-permissions#scoped-signature-permissions).

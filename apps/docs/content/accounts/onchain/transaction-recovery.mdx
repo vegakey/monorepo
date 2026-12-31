@@ -1,0 +1,83 @@
+---
+title: Transactions and recovery
+description: Transport defaults, durable intents, cancellation and outcome reconciliation.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `@vegakey/sdk/passkey-wallet/client`. Persist signed action intents before
+broadcast and block new mutations while an outcome is unresolved. Aborting after
+submission cannot cancel an on-chain action.
+
+## Transport, cancellation and errors
+
+Operations use the configured RPC without querying its genesis hash and require
+an executable upgradeable-loader program account. Wallet validation also compares policy, vault bump and the
+prepared key's stored SHAKE256 public-key hash. These checks do not verify the
+program binary or its upgrade authority. Confirm the expected deployment through
+a separate trusted process.
+
+The client uses confirmed commitment, a 15-second fetch timeout, a 60-second
+confirmation window and a 1,400,000 compute-unit limit for initialization and root
+execution. These settings are implementation defaults with no public options.
+Every transaction uses v1 with an explicit 67,108,864-byte loaded-account-data
+limit and zero priority fee in the message config. It checks serialized transactions
+against 4,096 bytes, simulates with signature verification, submits once and confirms.
+Wallet proofs are carried inline in the instruction. Measure the complete
+transaction before approval and reject one that exceeds the serialized limit.
+
+Mutations are serialized per configured wallet within the module and through Web
+Locks when available. Unknown submissions block subsequent mutations on that
+client. An airdrop without a trustworthy returned signature also blocks later
+mutations until the host reconciles the vault. Reads remain distinct from those
+mutation guards. An abort after submission cannot cancel an on-chain transaction.
+
+`PasskeyWalletTransactionError` extends `Error`. Its public constructor is
+`(message: string, signature: string, outcome: "unknown" | "failed" | "confirmed", cause?: unknown)`.
+It exposes readonly `signature` and `outcome`, standard `message` and `cause` and
+`name: "PasskeyWalletTransactionError"`. `unknown` means the transaction may still
+complete, `failed` means execution reported failure and `confirmed` can report
+cancellation after a successful submission. Other validation and RPC failures
+can throw ordinary errors. Reconcile an unknown signature on the pinned network
+before constructing a new client or retrying.
+
+## Durable transaction recovery
+
+`PasskeyWalletTransactionIntent` has readonly `signature: string`,
+`kind: "transfer" | "activate" | "execute" | "prepareSigner" | "activateSigner" | "revokeSigner" | "enrollScopedSigner" | "revokeScopedSigners" | "revokeAllScoped" | "closeInactivePolicies" | "createSubaccount" | "setSubaccountEnabled" | "executeSubaccount"`, `lastValidBlockHeight: bigint`, `requiredCommitment: "confirmed" | "finalized"` and the exact signed `transaction: Uint8Array`.
+The `kind` identifies the signed operation; persist it unchanged alongside the
+exact bytes. `beforeTransactionSubmit` runs after simulation and before broadcasting that
+action. The optional `beforeTransactionBroadcast` host-identity check runs after
+this durable hook and final chain preflight, directly before broadcast. A rejection
+retains the journaled intent; reconcile it before another mutation.
+The host must persist the intent under its deployment and wallet binding and
+block later mutations while an unresolved record exists. This application action
+journal remains host-owned. The separate [client recovery store](/onchain/approval-recovery)
+retains one-time authorizations.
+
+`reconcileTransaction` checks the supplied signature on the pinned chain. Pass the
+retained `requiredCommitment` back during recovery. A finalized intent remains
+pending at confirmed-only visibility. A `confirmed` recovery result means the
+retained commitment was reached; the result name never lowers finality. Retain the required commitment with every intent; a known finalized intent cannot
+be downgraded. An on-chain error becomes terminal failure only at the retained required commitment. Expired and absent classification
+requires finalized block-height expiry and another history read, and assumes the
+RPC supplies complete transaction history. RPC errors remain unresolved. A terminal
+result clears only the matching in-memory lock. The host owns acknowledgement and
+removal of its durable journal entry. See [Transaction execution](/transaction-execution)
+for the complete submission and recovery flow.
+
+## reconcileTransaction
+
+```ts
+interface PasskeyWalletClient {
+	reconcileTransaction(input: {
+		signature: string;
+		lastValidBlockHeight: bigint;
+		/** Missing recovery metadata conservatively requires finalized status. */
+		requiredCommitment?: "confirmed" | "finalized";
+		signal?: AbortSignal | undefined;
+	}): Promise<"pending" | "confirmed" | "failed">;
+}
+```
+
+Pass the retained intent fields unchanged. Missing commitment metadata defaults to finalized.
+This method reads outcomes without resubmitting; the durable journal remains host-owned.

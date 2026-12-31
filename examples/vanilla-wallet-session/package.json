@@ -1,0 +1,21 @@
+{
+	"name": "@vegakey/example-vanilla-wallet-session",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite --host 127.0.0.1 --port 3000",
+		"typecheck": "tsc --noEmit",
+		"build": "vite build",
+		"setup:workspace": "just example-vanilla-wallet-session-setup-workspace"
+	},
+	"dependencies": {
+		"@vegakey/sdk": "link:../../packages/sdk",
+		"@vegakey/design-system": "link:../../packages/design-system"
+	},
+	"devDependencies": {
+		"typescript": "^5.8.3",
+		"@types/node": "^22.0.0",
+		"vite": "^7.0.2"
+	}
+}

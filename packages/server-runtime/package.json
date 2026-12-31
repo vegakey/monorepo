@@ -1,0 +1,41 @@
+{
+	"name": "@vegakey/server-runtime",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./api/runtime": "./src/api/runtime.ts",
+		"./api/server": "./src/api/server.ts",
+		"./api/start": "./src/api/start.ts",
+		"./approvals": "./src/approvals/index.ts"
+	},
+	"scripts": {
+		"auth:bootstrap-browser": "just server-runtime-auth-bootstrap-browser",
+		"auth:migrate": "just server-runtime-auth-migrate",
+		"build": "just server-runtime-build",
+		"check": "just server-runtime-check",
+		"test:api": "just server-runtime-test-api",
+		"typecheck": "just server-runtime-typecheck",
+		"test": "just server-runtime-test"
+	},
+	"dependencies": {
+		"@better-auth/oauth-provider": "1.6.23",
+		"@better-auth/passkey": "1.6.23",
+		"@elysiajs/cors": "1.4.2",
+		"@noble/hashes": "2.4.0",
+		"@simplewebauthn/server": "14.1.0",
+		"@solana/web3.js": "3.2.1",
+		"@vegakey/design-system": "workspace:*",
+		"@vegakey/runtime-config": "workspace:*",
+		"@vegakey/sdk": "workspace:*",
+		"better-auth": "1.6.23",
+		"elysia": "1.4.29",
+		"pg": "8.22.0"
+	},
+	"devDependencies": {
+		"@types/pg": "8.20.3",
+		"typescript": "^5.8.3",
+		"vitest": "^3.2.4"
+	}
+}

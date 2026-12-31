@@ -1,0 +1,138 @@
+---
+title: Native account UI
+description: Present account trays or connect custom native flows to a typed host.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `VegakeyUI` after [connecting an account client](/ios-sdk#configure-the-client). The default adapter implements passkey sign-in, wallet setup, balance, SOL sends and retained transfer recovery. Custom payments, arbitrary approvals, grants, portal and agent services need [a typed host](/ios/host).
+
+## Use the SDK client
+
+```swift
+import Vegakey
+import VegakeyUI
+
+let presenter = VegaAccountPresenter(client: client,
+    configuration: VegaAccountModalConfiguration(mode: .account))
+// Present VegaAccountTray(isPresented:presenter:) or VegaAccountView(presenter:).
+```
+
+The presenter observes account/wallet changes. For custom SwiftUI views, use `VegaAccountStore(client:)` and its published `state`, `walletState` and decimal SOL `balance`. Call `client.restore()` explicitly at startup.
+
+Sign-in screens always show an expiration date. Set
+`VegaAccountModalConfiguration.signInExpiresAt` in Unix milliseconds for an explicit
+date, or omit it to use seven days from the start of the sign-in request. The
+default stays fixed across refreshes of that request. Confirmed session expiry
+takes precedence, and the account service enforces the actual session lifetime.
+
+## Present a SwiftUI account tray
+
+This reusable view owns one presenter for one presentation lifetime:
+
+```swift
+import SwiftUI
+import VegakeyUI
+
+@MainActor
+struct AccountTrayExample: View {
+    @StateObject private var presenter: VegaAccountPresenter
+    @State private var showsAccount = true
+
+    init(host: any VegaAccountModalHost) {
+        let configuration = VegaAccountModalConfiguration(mode: .account)
+        _presenter = StateObject(wrappedValue: VegaAccountPresenter(
+            host: host, configuration: configuration
+        ))
+    }
+
+    var body: some View {
+        Color.clear
+            .vegaAccountTray(
+                isPresented: $showsAccount,
+                presenter: presenter,
+                style: .compact
+            ) {
+                presenter.close()
+            }
+    }
+}
+```
+
+Apply the modifier to covered app content to preserve its state and block interaction. Keep it mounted after the binding becomes false until exit and `onDismiss` finish. Close the presenter there and create a new one for the next lifetime. `.compact` measures height; `.fullscreen` fills the viewport.
+
+<a id="nest-a-child-tray" />
+
+Give each nested child a separate presenter/binding and set `isNested: true`. Use `VegaAccountView(presenter:)` for an app-owned container; that container owns dismissal and retirement. See [UI signatures](/ios/ui).
+
+## Present from UIKit
+
+Retain your controller until `onDismiss`:
+
+```swift
+import UIKit
+import VegakeyUI
+
+// MainActor
+let controller = VegaAccountViewController(
+    host: host,
+    configuration: VegaAccountModalConfiguration(mode: .account),
+    trayStyle: .compact,
+    isNested: false
+)
+controller.onDismiss = {
+    // Release the host's retained controller after its exit completes.
+}
+parentViewController.present(controller, animated: false)
+
+// After external account/request/operation changes:
+controller.refresh()
+// To dismiss, letting the tray animate its exit:
+controller.close()
+```
+
+Present with `animated: false` so the tray owns motion. A modal controller dismisses itself after exit; an embedded owner removes it in `onDismiss`.
+
+## Supply a custom typed host
+
+Implement [VegaAccountModalHost](/ios/host#host) for unsupported services. `getPresentation()` is authoritative: publish updated state before `handle(_:)` returns **or throws**. Returning `.presentation(snapshot)` alone does not replace that read. Advertise only implemented capabilities.
+
+## Bind a trusted approval review
+
+Build reviews from the exact immutable prepared request:
+
+```swift
+var configuration = VegaAccountModalConfiguration(mode: .account)
+configuration.approvalReview = VegaApprovalReviewRequest(
+    requestId: preparedRequestID,
+    appName: "Example app",
+    requestingOrigin: "https://app.example.com",
+    subject: accountID,
+    expiresAt: expiry.timeIntervalSince1970 * 1000,
+    content: .message(message: reviewedMessage, purpose: "Sign in")
+)
+let presenter = VegaAccountPresenter(host: host, configuration: configuration)
+```
+
+The prepared values and host are app inputs. Handle `.approveRequest(request)` / `.denyRequest(request)` by resolving the retained preparation and revalidating the exact payload, identity, wallet, deployment, expiry and login generation before signing. Typed `nativePaymentRequest` supplies native payment review data; it does not prepare a transaction.
+
+<a id="screen-coverage" />
+
+Custom hosts can supply typed auth, portal, grant, agent, OAuth, history and wallet-session presentation. A screen's presence does not implement its service or prove wallet authority.
+
+## Refresh and retire presentations
+
+Call `presenter.refresh()` after external changes, or replace request input with `refresh(configuration:)`. Change host `contextId` on every login, including same-account relogin; close/recreate presentation for the new lifetime. Retained operation recovery survives UI dismissal.
+
+## Native design system
+
+Set configuration `appearance` to `.light` or `.dark`. Reuse scoped styles in adjacent app UI:
+
+```swift
+Text("Wallet").vegakeyFont(.title)
+TextField("Email address", text: $email)
+    .textFieldStyle(VegakeyTextFieldStyle())
+Button("Continue", action: continueSignIn)
+    .buttonStyle(VegakeyButtonStyle(.primary))
+```
+
+These expressions belong in a `MainActor` SwiftUI view with its own state/actions. Native styles support Dynamic Type and Reduced Motion. Per-route scroll-offset restoration is not implemented. Validate device prompts, accessibility, keyboard/gestures and presentation in your signed app; [Apple build/device validation remains outstanding](/ios-sdk#install-from-the-repository).

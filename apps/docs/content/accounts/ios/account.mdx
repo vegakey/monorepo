@@ -1,0 +1,130 @@
+---
+title: Account reference
+description: Configure, authenticate, restore and retire a native account client.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `VegaAccountClient` from `Vegakey` for cookie-backed identity and the account wallet. All calls run on `MainActor`. Account actions are serialized; cancellation rejects late local results but cannot undo accepted service mutations.
+
+## Configuration
+
+```swift
+init(apiURL: URL, relyingPartyID: String, origin: String? = nil,
+    automaticallyConnectWallet: Bool = true) throws
+```
+
+`apiURL` is the account API root. The lowercase, nonempty RP pins passkeys; `origin` defaults to `https://<rpID>` and must have exactly that host, with no port, path, credentials, query or fragment. Invalid configuration throws `INVALID_INPUT`. Match the service origin policy and [Apple setup](/ios-sdk#configure-apple-passkeys).
+
+`automaticallyConnectWallet` defaults to `true` for signup/sign-in. Set it to `false` for explicit connection.
+
+## init
+
+```swift
+@MainActor
+convenience init(configuration: VegaAccountConfiguration,
+    presentationAnchor: @escaping @MainActor () -> ASPresentationAnchor) throws
+
+init(configuration: VegaAccountConfiguration,
+    transport: any VegaAccountTransport, passkeys: any VegaAccountPasskeys)
+```
+
+The Apple overload creates an isolated HTTP session with device-only Keychain credential persistence. The injected overload accepts custom transport/passkey adapters through `VegakeyAccountCore`. Construction performs no network request; retain the client and explicitly restore at startup.
+
+## restore
+
+```swift
+@MainActor func restore() async throws -> VegaAccountSession?
+```
+
+Returns the authoritative live session or `nil`, without prompting, creating an account or connecting the wallet. Retires the previous local generation. Concurrent restore callers share one task; cancelling one cancels that task. Other active account actions reject with `OPERATION_IN_PROGRESS`.
+
+## createAccount
+
+<a id="create-account" />
+
+```swift
+@MainActor func createAccount() async throws -> VegaAccountSession
+```
+
+Registers a passkey and fetches the authoritative session. Invoke from a user gesture while signed out. With automatic connection enabled, wallet setup runs before return; it can throw after identity succeeds. Inspect state and retry `connectWallet()` with the original credential.
+
+## signIn
+
+<a id="sign-in" />
+
+```swift
+@MainActor func signIn() async throws -> VegaAccountSession
+```
+
+Authenticates an existing account and fetches its session. Invoke while signed out. Automatic wallet connection and partial-success behavior match `createAccount()`. Sign out before another sign-in.
+
+## createPasskey
+
+<a id="create-passkey" />
+
+```swift
+@MainActor func createPasskey(name: String? = nil) async throws -> String
+```
+
+Enrolls an additional sign-in passkey in the live account and returns its credential ID. It does not replace the immutable wallet root.
+
+## connectWallet
+
+<a id="connect-wallet" />
+
+```swift
+@MainActor func connectWallet() async throws -> VegaProgramWallet
+```
+
+Requires a live session and returns a ready, validated program wallet through `wallet.connect()`. Pins the enrolled root credential and reconciles retained setup before another approval. An uncertain setup cannot justify a replacement root; retry fresh approval with the original passkey only when required. Pending transfers block setup.
+
+## getState
+
+<a id="get-state" />
+
+```swift
+@MainActor func getState() -> VegaAccountState
+```
+
+Makes no network request. Returns `status` (`signedOut`, `signedIn`, `closed`), optional `session`, `pendingOperations`, `isRestoring` and `error`. Reading applies wall-clock/monotonic expiry and retires expired wallet state.
+
+A session contains identity, `expiresAt` in epoch milliseconds and a local `contextID` login generation. It is public metadata, not a restorable bearer credential or proof of wallet authority.
+
+## subscribe
+
+```swift
+@MainActor func subscribe(_ listener: @escaping @MainActor () -> Void)
+    -> @MainActor () -> Void
+```
+
+The callback takes no argument and is **not** called immediately; read `getState()` once and inside the callback. Invoke the returned closure to unsubscribe. Wallet observation is separate.
+
+## resetError
+
+<a id="reset-error" />
+
+```swift
+@MainActor func resetError()
+```
+
+Clears observable account and wallet errors without retrying or discarding recovery state.
+
+## signOut
+
+<a id="sign-out" />
+
+```swift
+@MainActor func signOut() async throws
+```
+
+Immediately retires local identity and work, attempts cookie-session revocation, and resets transport credentials on success or failure. A failure throws even though local identity is gone; server revocation remains unconfirmed. Keep business operation IDs for reconciliation after reauthentication. This does not revoke independently enrolled grants.
+
+## close
+
+```swift
+@MainActor func close()
+```
+
+Idempotently retires local work, wallet state and account listeners. Does not revoke the server session. Later operations throw `CLIENT_CLOSED`; create a new client to restore. Direct wallet observers must unsubscribe themselves.
+
+Source: `VegaAccountClient.swift`, `VegaAccountPasskeys.swift` in `ios/Sources/VegakeyAccountCore`, and `ios/Sources/Vegakey/VegaAccountSDK.swift`.

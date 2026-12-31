@@ -1,0 +1,95 @@
+---
+title: Execute a transaction
+description: Build an exact vault action, select authorization and confirm its outcome.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+
+Build instructions using the wallet vault as asset authority, select owner or
+grant authorization, then confirm the resulting transaction. A separate payer funds
+fees and rent. Use a [configured client](/onchain/create-client) with finalized root
+activation.
+
+## Submit an exact root action
+
+```ts
+const signature = await client.execute({
+    authority: client.vaultAddress,
+    instructions,
+    authorization: { kind: "owner" },
+});
+```
+
+`instructions` are reviewed web3.js v3 instructions already using this vault. The
+client reads replay state, requests the root proof, simulates the signed wrapper,
+journals it and submits once. Configure [durable submission hooks](/onchain/transaction-recovery)
+before the first mutation.
+
+## Execute under a cryptographic grant
+
+1. [Create a grant](/owner-approvals-and-grants#create-and-control-a-grant) with an explicit policy and retained delegate credential.
+2. Read `getGrant({ signerAddress })` and build instructions permitted by that policy.
+3. Call `execute` with `authorization: { kind: "grant", proof: { kind: "signature", signer: delegate } }`.
+4. Confirm the outcome and read remaining policy state. Reconcile uncertainty before another write.
+
+The delegate signs each action. Its proof never falls back to owner approval.
+An `executable` snapshot does not guarantee that the action is allowed or funded.
+
+<a id="execute-under-a-native-grant" />
+
+## Execute under a native authority grant
+
+Enroll `createGrant({ kind: "native", signer, authorityAddress, policy })`. For a
+wallet signer, execute with `authorization: { kind: "grant", proof: { kind:
+"native", signerAddress, authoritySigner } }`. The callback signs the exact message,
+preserves existing signatures and returns bytes without submitting. A program PDA
+instead uses [native builders through its controlling program](/program-clients#program-pda-integration).
+
+## Action and batch limits
+
+| Action | Limits |
+| --- | --- |
+| Root single CPI, kind `2`, inline tag `130` | At most 16 unique accounts and 1,024 instruction-data bytes. Only vault signer authority is synthesized. |
+| Root batch, kind `10`, inline tag `138` | 1–255 calls; at most 64 unique table entries including programs, 64 metas per call and 1,024 data bytes per call; 1,587 action bytes. |
+| Scoped execution | Bound to its immutable policy; only the vault may be an inner signer. A batch consumes one transaction allowance. |
+
+All transactions must fit v1's 4,096-byte serialized limit including signatures
+and explicit resource limits. Proofs travel inline. Accounts, order, privileges
+and data must match the signed action. Root batches may forward explicitly
+committed actual outer signers. The wallet state cannot be an inner account and
+the wallet program cannot target itself. See [account ordering](/program-clients#match-the-accounts-to-the-operation).
+
+The program charges replay state and applicable budgets before CPI and sets a
+busy lock. Any failed call rolls back the enclosing batch and its updates.
+Root, crypto-grant and management routes are top-level-only; native tags `23`/`24`
+also accept CPI entry.
+
+`executeTransaction` extracts unsigned legacy/v0/v1 instructions and creates a
+fresh owner-approved wrapper. It does not submit the supplied transaction unchanged.
+
+## Payments and trades
+
+For SOL or tokens, build the exact transfer from the vault with verified units,
+mint, source and recipient. Create and fund required token accounts separately.
+For a trade, verify the full router/DEX instruction and encode maximum input,
+minimum output, destination and deadline where supported. The target program must
+enforce those constraints; the wallet does not infer them from review copy.
+
+[Transfer policies](/program-permissions#scoped-signature-permissions) can enforce
+gross asset budgets. Trusted-program and full-execution grants have no financial
+cap. External allowances can survive grant revocation.
+
+## Recover an uncertain submission
+
+A timeout or cancellation after broadcast does not cancel execution. Retain the
+signature, last valid block height, required commitment and exact signed bytes.
+Use [`reconcileTransaction`](/onchain/transaction-recovery#reconciletransaction)
+without resubmitting. Keep new mutations blocked until a terminal result, then
+acknowledge only the matching durable journal entry.
+
+## Assess an instruction before approval
+
+[`preflight`](/onchain/client-methods#read-only-preflight) reads finalized state
+without signing, simulation or broadcast. Use a denial to explain a restriction.
+An allowed assessment does not reserve budgets or authorize execution; execution
+rechecks fresh state.

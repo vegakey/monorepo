@@ -1,0 +1,79 @@
+{
+	"source": "apps/playground/scripts/capture-pq-guides.mjs",
+	"network": "devnet",
+	"origin": "http://127.0.0.1:<VEGAKEY_PQ_CAPTURE_PORT or 5198>",
+	"command": "node apps/playground/scripts/capture-pq-guides.mjs",
+	"viewport": {
+		"width": 1440,
+		"height": 2200
+	},
+	"deviceScaleFactor": 1,
+	"browser": "Playwright Chromium (headless)",
+	"state": "Fresh signed-out browser context; actual current playground UI, no route or identity fixtures.",
+	"omissions": [
+		"Configuration illustrations, not completed transactions or proof of PQ verification before CPI.",
+		"No sign-in, passkey prompts, key generation, grant enrollment, signing, simulation, broadcast, revocation or deployment.",
+		"No wallet state, account identity, credential, transaction receipt, RPC logs or CPI outcome is fabricated.",
+		"Surrounding workbench cropped for readable controls; execution controls retain the real signed-out disabled state."
+	],
+	"browserErrors": [],
+	"consoleErrors": [],
+	"nonReadRequests": [],
+	"rpcReads": ["getBalance", "getBalance", "getBalance", "getBalance", "getBalance"],
+	"captures": [
+		{
+			"file": "signing-options.png",
+			"query": "surface=inline&experience=sign-in-review&permission=sol-budget&keySource=burner&signing=ml-dsa-44",
+			"dimensions": {
+				"width": 392,
+				"height": 427
+			},
+			"caption": "Burner keypair selected under Grant signer and the software Delegate algorithm menu; no grant has been created."
+		},
+		{
+			"file": "ml-dsa-settings.png",
+			"query": "surface=inline&experience=sign-in-review&permission=sol-budget&keySource=burner&signing=ml-dsa-44",
+			"dimensions": {
+				"width": 392,
+				"height": 796
+			},
+			"caption": "ml-dsa-44 configuration with SOL budget, expiry and transaction limit. Signed out; creation is disabled."
+		},
+		{
+			"file": "falcon-settings.png",
+			"query": "surface=inline&experience=sign-in-review&permission=sol-budget&keySource=burner&signing=falcon-512",
+			"dimensions": {
+				"width": 392,
+				"height": 796
+			},
+			"caption": "falcon-512 configuration with SOL budget, expiry and transaction limit. Signed out; creation is disabled."
+		},
+		{
+			"file": "winternitz-settings.png",
+			"query": "surface=inline&experience=sign-in-review&permission=sol-budget&keySource=burner&signing=winternitz",
+			"dimensions": {
+				"width": 392,
+				"height": 872
+			},
+			"caption": "winternitz configuration with SOL budget, expiry and transaction limit. Signed out; creation is disabled."
+		},
+		{
+			"file": "execution-controls.png",
+			"query": "surface=inline&experience=sign-in-review&permission=sol-budget&keySource=burner&signing=winternitz",
+			"dimensions": {
+				"width": 1040,
+				"height": 760
+			},
+			"caption": "Create transaction dialog with Grant execution controls while signed out. No grant state, transaction, receipt, or CPI result is shown."
+		},
+		{
+			"file": "burner-workbench.png",
+			"query": "surface=inline&experience=sign-in-review&permission=sol-budget&keySource=burner&signing=falcon-512",
+			"dimensions": {
+				"width": 1720,
+				"height": 1480
+			},
+			"caption": "Signed-out burner configuration and Create transaction button in Permissions on the left, closed transaction dialog, and SDK/React integration examples on the right."
+		}
+	]
+}

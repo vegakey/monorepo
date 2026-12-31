@@ -1,0 +1,127 @@
+---
+title: Grant permissions
+description: Choose policy modes, spending budgets and validity limits.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="which-key-can-do-what" />
+<a id="can-i-use-only-the-root-for-wallet-approvals" />
+<a id="choose-the-grant-authority" />
+
+The root administers grants; delegates execute within an immutable policy. Choose
+an explicit V3 policy for [root-approved enrollment](/owner-approvals-and-grants#create-and-control-a-grant).
+Hosted sign-in scopes and account-information permission enums do not create
+on-chain authority.
+
+## Scoped signature permissions
+
+The same policy modes apply to signature and native grants.
+
+| Mode | Scope | Financial boundary |
+| --- | --- | --- |
+| `permissions.transfers` | Supported direct SOL/token transfers, selected assets and recipient owners. | Cumulative gross outgoing budgets; incoming funds do not refill them. Unlimited selectors must be chosen explicitly. |
+| `permissions.trustedPrograms` | Immediate executable program IDs and instruction prefixes of 0–8 bytes. | No financial cap; nested CPI and lasting external rights depend on the target. |
+| `permissions.fullExecution` | Compatible arbitrary spending CPI. | No financial cap; no root administration. |
+
+All modes require `validUntil`. Policies accept `validFrom <= chainTime < validUntil`.
+`validFrom` defaults to zero. `maxTransactions: 0` means unlimited; a batch counts
+as one transaction. There is no instruction-count limit, recurring reset,
+replenishment, price-based budget or subdelegation.
+
+Transfer amounts use raw integer units across all source accounts. Native SOL and
+wrapped SOL are separate assets. Ordinary SPL tokens and explicit-mint NFTs use
+the checked transfer path. Token-2022 requires an explicit supported basic or metadata
+profile; fees, hooks, confidential transfers and unsupported extensions reject.
+`allSupportedMints` excludes wrapped SOL, which requires an exact mint rule.
+Recipient rules identify owners, not token-account addresses.
+
+Trusted-program scope does not constrain token amounts, slippage, recipients or
+nested calls unless the target enforces them. A target can create lasting token
+allowances or withdrawal rights without an immediate balance loss. Expiry and
+revocation stop new wallet execution through that grant; they do not cancel those
+external rights or other grants. Same-key records have independent, combined authority.
+
+## Build a scoped policy
+
+Import helpers from `@vegakey/sdk/passkey-wallet`. Use finalized chain time in Unix
+seconds and verified mint decimals. These examples allow ten transactions over one
+hour: 1 SOL total in the first policy, or 100 units of one mint in the second.
+
+```ts
+import type { PublicKey } from "@solana/web3.js";
+import {
+	permissions,
+	owners,
+	sol,
+	tokenUnits,
+	hours,
+	expiresIn,
+	type PasskeyWalletPermissionPolicyV3,
+} from "@vegakey/sdk/passkey-wallet";
+
+export function solTransferPolicy(
+	recipient: Uint8Array,
+	chainTime: bigint,
+): PasskeyWalletPermissionPolicyV3 {
+	return permissions.transfers({
+		validFrom: chainTime,
+		validUntil: expiresIn(hours(1), chainTime),
+		maxTransactions: 10,
+		nativeSol: { total: sol("1") },
+		recipients: owners([recipient]),
+	});
+}
+
+export function tokenTransferPolicy(
+	recipient: Uint8Array,
+	mint: PublicKey,
+	mintDecimals: number,
+	chainTime: bigint,
+): PasskeyWalletPermissionPolicyV3 {
+	return permissions.transfers({
+		validFrom: chainTime,
+		validUntil: expiresIn(hours(1), chainTime),
+		maxTransactions: 10,
+		tokens: {
+			kind: "exact",
+			rules: [{ program: "spl-token", mint, totalRawAmount: tokenUnits("100", mintDecimals) }],
+			token2022Profile: 0,
+		},
+		recipients: owners([recipient]),
+	});
+}
+```
+
+Address inputs accept SDK-compatible `PublicKey`, canonical base58 string or 32-byte
+`Uint8Array`; builders copy canonical bytes. `normalizePermissionAddress`,
+`normalizePermissionMintRule`, `normalizePermissionRecipients` and
+`normalizePermissionProgramRule` expose the same normalization. Wire fields remain bytes.
+
+Use decimal strings for exact large amounts. Conversion rejects fractional base
+units and overflow; integer number inputs must be safe. Unix timestamps mean seconds.
+Use a `Date` for millisecond values. See [amount/time helpers](/sdk-enums#amount-and-time-helpers)
+and [policy helper signatures](/onchain/permissions).
+
+Browser requests use `nativeWalletPermissions.transfers` or `.trustedPrograms`.
+They require `maxTransactions` from `1n` through `18_446_744_073_709_551_614n`.
+`validateNativeWalletRequestPolicy` returns an immutable snapshot and rejects full
+execution or missing/zero/invalid counts. Generic `permissions.*` supports unlimited
+counts for low-level integrations. Neither building nor validation enrolls a grant.
+
+## Account portal grant discovery
+
+The [Grants page](/pages#on-chain-grants) reads finalized policy, signer, control and
+Clock state for the account's wallet. An active marker alone is insufficient:
+activation, revocation, epoch, time and remaining limits must agree. Viewing a grant
+needs no delegate private key and never authorizes execution.
+
+Revoke the selected grant with the root passkey. The portal waits for finalized
+revocation; cancellation leaves it available. Closed policies disappear from RPC
+discovery. Retain successful lifecycle events or durable snapshots for history.
+
+## Configure permission review
+
+Pass a canonical policy to [`wallet.authorize({ policy })`](/typescript-sdk).
+The approval service derives its review from that policy. Signature delegates still
+need explicit activation before execution. `VegakeyAccountPermission` and
+`VegakeyGrantField` from `@vegakey/widget` describe review fields; see [SDK enums](/sdk-enums).

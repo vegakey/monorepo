@@ -1,0 +1,111 @@
+---
+title: x402 payments
+description: Pay for an HTTP resource with a connected Vegakey wallet and the official x402 libraries.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use a connected Vegakey Wallet Standard wallet to pay for an HTTP resource through
+[x402](https://docs.x402.org/). The
+[Solana example](https://github.com/vegakey/monorepo/tree/main/examples/x402-solana)
+wraps the official x402 fetch client: a server returns HTTP 402, the wallet signs
+the buyer's payment, and the official verifier and facilitator settle it before
+the server returns HTTP 200.
+
+The example uses x402 protocol v2 with the `exact` SVM scheme and Solana
+transaction version 1. `createX402Fetch` is an adapter in the example source;
+it is not an export from the published SDK.
+
+## Run the example
+
+Install Bun, Just, and Surfpool **1.7.0**, with `surfpool` on your `PATH`. From the
+repository root:
+
+```sh
+bun install
+just sdk-build
+cd examples/x402-solana
+bun install --frozen-lockfile
+bun run demo
+bun run test
+bun run typecheck
+```
+
+The demo starts and stops a fresh, isolated offline Surfpool instance. It uses
+the Devnet genesis identifier to satisfy the official library's network
+recognition, while all RPC and HTTP requests stay local. It uses no public Devnet
+traffic or funds.
+
+Mint and associated token account state are bootstrapped with
+`surfnet_setAccount`. Settlement executes a real signed SPL `TransferChecked`
+in the simulator. For the six-decimal fixture token, the demo asserts:
+
+| Check                      | Expected result                               |
+| -------------------------- | --------------------------------------------- |
+| HTTP request               | `402` → one wallet signature → `200`          |
+| Buyer balance, raw units   | `1000000` → `990000`                          |
+| Seller balance, raw units  | `0` → `10000`                                 |
+| Replay of the same payment | `402`, no second settlement or balance change |
+
+The payment is 10,000 raw units (0.01 tokens); the facilitator pays transaction
+fees separately.
+
+## Connect your app
+
+Copy the example's `src/client.ts` into your app with its dependencies, or import
+it directly from the repository example. This snippet is a module at the
+repository root. Pass your existing connected `VegakeyWallet` and configuration
+that your app has approved:
+
+```ts
+import type { VegakeyWallet } from "@vegakey/sdk/wallet";
+import { createX402Fetch, type X402FetchOptions } from "./examples/x402-solana/src/client";
+
+export async function loadPaidResource(
+	wallet: VegakeyWallet,
+	config: Omit<X402FetchOptions, "wallet" | "account">,
+) {
+	const account = wallet.accounts[0];
+	if (!account) throw new Error("Connect a wallet first.");
+	const fetchPaid = createX402Fetch({ ...config, wallet, account });
+	const response = await fetchPaid(config.policy.resource);
+	if (!response.ok) throw new Error(`Payment request failed: ${response.status}`);
+	return response.json();
+}
+```
+
+Configure `chain`, the matching x402 `network`, and `rpcUrl` for your deployment.
+The adapter compares chain and network identifiers; it does not attest the RPC
+genesis. Supply a trusted RPC endpoint. The `policy` supplies the exact
+`resource` URL, token mint `asset`, seller owner
+`payTo`, separate facilitator `feePayer`, and a positive `maxAmount: bigint` in
+raw token units. You can also supply `fetch` for a custom transport.
+
+The adapter checks the quote against those terms before signing, pins the resource
+URL, and rejects redirects, unsupported terms and extensions, or unexpected
+transaction versions and signer sets. Supply the policy from trusted app
+configuration and user approval. Each fetch can spend up to `maxAmount`; the
+adapter does not maintain a cumulative budget.
+
+## Signing and deployment boundaries
+
+Wallet Standard `solana:signTransaction` signs a version 1 transaction partially:
+the buyer signs first, and the facilitator adds its fee-payer signature during
+settlement. The Solana client's fully signed transaction method is unsuitable
+because the facilitator signature is absent at the buyer step. The example
+adapter supports version 1 only.
+
+The runnable demo uses mock account/passkey adapters and an ephemeral Ed25519
+host signer as test fixtures. Production requires an authenticated host-owned
+signer controlling the selected account key, with appropriate payment approval
+and authorization. The mock account lifecycle does not establish that authority.
+This adapter applies to provider Ed25519 accounts. The high-level native passkey
+PDA client wraps CPI execution and submission and has no sign-only x402 export.
+Native program PDA spending and passkey CPI integration are not demonstrated.
+
+For deployment, configure your own trusted RPC, asset, recipient and facilitator,
+and retain server-side verification and replay handling. Read the
+[example source](https://github.com/vegakey/monorepo/tree/main/examples/x402-solana)
+for the complete client, server and local simulator, and the
+[official x402 documentation](https://docs.x402.org/) for protocol details.
+See [Testing accounts](/testing) for the mock adapter boundary and
+[Send payments](/send-payments) for native wallet payment APIs.

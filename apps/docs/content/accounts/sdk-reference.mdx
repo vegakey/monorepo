@@ -1,0 +1,316 @@
+---
+title: Account provider reference
+description: Provider accounts, browser passkeys, Solana RPC and Wallet Standard APIs.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `@vegakey/sdk/accounts` for address-bearing accounts backed by your trusted
+provider. The SDK does not provision that provider or its wallet. For the browser
+wallet delegate use [wallet sessions](/wallet-session-reference); for subject-only
+identity use [Hosted SDK](/hosted-reference).
+
+## Entrypoints
+
+| Import | Runtime exports covered here |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `@vegakey/sdk` and `@vegakey/sdk/accounts` | `createVegakeyAccountClient`, `createBrowserPasskeyAdapter`, `VegakeyAccountError` and `VEGAKEY_AGENT_SCOPES` |
+| `@vegakey/sdk` | Also re-exports `createVegakeyAccounts` and `createVegakeyHostedSession`; see [hosted reference](/hosted-reference) |
+| `@vegakey/sdk/solana` | `createVegakeySolanaClient` and `VegakeySolanaError` |
+| `@vegakey/sdk/wallet` | `createVegakeyWallet`, `registerVegakeyWallet` and `VegakeyWalletError` |
+
+All entrypoints declare no side effects. Importing the account entrypoint does not access browser globals. Browser passkey support is checked when a ceremony runs.
+
+<a id="sdk-enums" />
+<a id="mount-account-ui-without-react" />
+For UI, use [React and vanilla mounts](/react-reference) and
+[typed review fields](/sdk-enums). Provider scope strings are a separate contract.
+
+## Create an account client
+
+`createVegakeyAccountClient(options): VegakeyAccountClient` is synchronous. Its `VegakeyAccountClientOptions` has two required fields with no defaults.
+
+| Option | Type | Contract |
+| ---------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider` | `VegakeyAccountProvider` | Trusted service adapter implementing `beginPasskey`, `completePasskey` and `signOut`; restoration and grant methods are optional capabilities |
+| `passkeys` | `VegakeyPasskeyAdapter` | Adapter implementing `create` and `get`; use `createBrowserPasskeyAdapter()` for native WebAuthn JSON support |
+
+This example supplies an application-owned provider explicitly. The endpoints are an example application contract, not routes supplied by the SDK. The server authenticates its cookie, validates CSRF on mutations and verifies every WebAuthn response.
+
+```ts
+import {
+	createBrowserPasskeyAdapter,
+	createVegakeyAccountClient,
+	type VegakeyAccountProvider,
+} from "@vegakey/sdk";
+
+async function accountRequest<T>(path: string, body: unknown): Promise<T> {
+	const response = await fetch(`/api/accounts/${path}`, {
+		method: "POST",
+		credentials: "same-origin",
+		headers: {
+			"Content-Type": "application/json",
+			"X-Requested-With": "account-client",
+		},
+		body: JSON.stringify(body),
+	});
+	if (!response.ok) throw new Error("Account request failed.");
+	return response.status === 204 ? (undefined as T) : response.json();
+}
+
+const provider: VegakeyAccountProvider = {
+	beginPasskey: (input) => accountRequest("passkeys/begin", input),
+	completePasskey: (input) => accountRequest("passkeys/complete", input),
+	restoreSession: () => accountRequest("session/restore", {}),
+	signOut: (input) => accountRequest("sign-out", input),
+	grantAgentAccess: (input) => accountRequest("grants/create", input),
+	listAgentGrants: (input) => accountRequest("grants/list", input),
+	revokeAgentAccess: (input) => accountRequest("grants/revoke", input),
+};
+
+const accounts = createVegakeyAccountClient({
+	provider,
+	passkeys: createBrowserPasskeyAdapter(),
+});
+
+const session = (await accounts.restore()) ?? (await accounts.signIn());
+const grant = await accounts.grantAgentAccess({
+	agentId: "research-agent",
+	scopes: ["account:read"],
+	expiresAt: Math.min(Date.now() + 15 * 60_000, session.expiresAt),
+});
+await accounts.revokeAgentAccess(grant.id);
+await accounts.signOut();
+accounts.close();
+```
+
+### Client methods
+
+| Method | Arguments | Result and behavior |
+| ---------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createAccount()` | None | `Promise<VegakeyAccountSession>`; programmatic compatibility helper that calls `beginPasskey({ mode: "create" })`, `passkeys.create` and `completePasskey`. Shared sign-in never exposes it as an action |
+| `signIn()` | None | `Promise<VegakeyAccountSession>`; uses mode `"sign-in"` and `passkeys.get` |
+| `restore()` | None | `Promise<VegakeyAccountSession \| null>`; silently confirms provider identity, exposes `isRestoring` and coalesces concurrent calls |
+| `signOut()` | None | `Promise<void>`; immediately clears local session and invalidates pending work, then asks the provider to revoke the previous session |
+| `grantAgentAccess(input)` | All `VegakeyAgentAccessInput` fields below | `Promise<VegakeyAgentGrant>`; accepts provider narrowing of requested scopes and expiry, rejects widening or unrelated grants |
+| `listAgentGrants()` | None | `Promise<readonly VegakeyAgentGrant[]>`; validates every grant and rejects duplicate IDs. Can include expired or revoked history |
+| `revokeAgentAccess(grantId)` | Required nonblank `string` | `Promise<VegakeyAgentGrant>`; requires the returned ID to match and `revokedAt` to be present |
+| `getState()` | None | Stable immutable `VegakeyAccountState`; also checks expiry |
+| `subscribe(listener)` | Required `() => void` | Unsubscribe function. Does not immediately call the listener; listener exceptions do not change operation results |
+| `resetError()` | None | `void`; clears the observed error without canceling, repeating or undoing work |
+| `close()` | None | `void`; idempotently sets closed state, invalidates pending local work, clears listeners and expiry timer |
+
+Only one authentication or restoration runs at a time. Sign out before another
+session. Construction does not restore; call `restore()` or use React's mount
+restoration. The provider owns durable credentials; the client persists none.
+
+Restoration clears the old local session and sets `isRestoring`. Null or failure
+leaves sign-in available without creating a passkey. An absent `restoreSession`
+preserves a live local session or returns null. Identity renewal never extends
+grants. Grant methods require a current session.
+
+Expiry, sign-out and close invalidate late results. Close is local disposal;
+sign-out requests provider revocation and stays locally signed out if it fails.
+Neither can undo a remotely committed operation.
+
+### Account and grant fields
+
+All fields are required unless marked optional. All times use safe integer Unix milliseconds. Returned account, session, grant and scope snapshots are immutable.
+
+| Type and field | Type | Meaning and validation |
+| ---------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `VegakeySolanaAccount.id` | `string` | Provider account ID |
+| `VegakeySolanaAccount.address` | `string` | Valid Solana address verified by the provider; does not itself prove deployment or custody |
+| `VegakeySolanaAccount.chain` | `VegakeyAccountChain` | `"solana:mainnet"`, `"solana:devnet"` or `"solana:testnet"` |
+| `VegakeyAccountSession.id` | `string` | Provider session locator, not a bearer credential |
+| `VegakeyAccountSession.account` | `VegakeySolanaAccount` | The three account fields above |
+| `VegakeyAccountSession.expiresAt` | `number` | Must be in the future when accepted |
+| `VegakeyAccountState.status` | `"signed-out" \| "signed-in" \| "closed"` | Starts signed out |
+| `VegakeyAccountState.isRestoring` | Optional `boolean` | True while provider-backed restoration is pending |
+| `VegakeyAccountState.session` | `VegakeyAccountSession \| null` | Null while signed out or closed |
+| `VegakeyAgentAccessInput.agentId` | `string` | Named agent ID |
+| `VegakeyAgentAccessInput.scopes` | `readonly VegakeyAgentScope[]` | One to four supported scopes with no duplicates |
+| `VegakeyAgentAccessInput.expiresAt` | `number` | Future deadline no later than session expiry |
+| `VegakeyAgentGrant.agentId`, `.scopes`, `.expiresAt` | As above | Provider-issued access |
+| `VegakeyAgentGrant.id` | `string` | Grant ID |
+| `VegakeyAgentGrant.accountId` | `string` | Must match the session account ID |
+| `VegakeyAgentGrant.sessionId` | `string` | Must match the issuing session |
+| `VegakeyAgentGrant.createdAt` | `number` | No later than now and before expiry |
+| `VegakeyAgentGrant.revokedAt` | Optional `number` | Between creation and now when present |
+
+IDs must contain 1 to 256 characters without surrounding whitespace or control characters. `VEGAKEY_AGENT_SCOPES` is the frozen list `account:read`, `transactions:prepare`, `transactions:sign` and `transactions:send`. Inclusion in this type does not make a provider capable of signing or sending. The provider must enforce the approved scope, session validity, expiry and revocation at execution. Hosted grants support only read and preparation scopes and have a different contract.
+
+## Provider contract
+
+`VegakeyAccountProvider` has no default implementation. Every method returns a promise. Authenticate each operation independently on a trusted service. Client-supplied IDs and session objects are context only.
+
+| Method | Required input fields | Result |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `beginPasskey(input)` | `mode: "create" \| "sign-in"` | `VegakeyPasskeyChallenge` |
+| `completePasskey(input)` | `challengeId: string`, `credential: unknown` | `VegakeyAccountSession` |
+| `restoreSession()` | None; optional method | `VegakeyAccountSession \| null`; confirms or silently renews identity without prompts |
+| `signOut(input)` | `session: VegakeyAccountSession` | `void`; revoke the session and its authority |
+| `grantAgentAccess(input)` (optional method) | `session: VegakeyAccountSession`, `agentId: string`, `scopes: readonly VegakeyAgentScope[]`, `expiresAt: number` | `VegakeyAgentGrant` within requested access |
+| `listAgentGrants(input)` (optional method) | `session: VegakeyAccountSession` | `readonly VegakeyAgentGrant[]` bound to that session |
+| `revokeAgentAccess(input)` (optional method) | `session: VegakeyAccountSession`, `grantId: string` | Matching `VegakeyAgentGrant` with `revokedAt` |
+
+`restoreSession` must return a live session or null when interactive sign-in is needed. It must not create an account, open a passkey prompt or extend agent grants. Keep durable credentials inside the provider. `beginPasskey`, `completePasskey` and `signOut` are required. Grant creation,
+listing and revocation are optional capabilities; calling an absent method rejects
+with `VegakeyAccountError` code `UNSUPPORTED_CAPABILITY`. Identity-only providers
+do not need placeholder grant implementations.
+
+`getState()` also exposes immutable `pendingOperations?: readonly
+VegakeyAccountOperation[]` for all in-flight calls and `error?: unknown` for the
+latest failure. Render these fields and handle the original rejected promise.
+
+The service issues unpredictable, short-lived single-use challenges. It verifies the challenge, RP ID, origin, user verification and replay protection before returning an authenticated account. It defines how passkey authentication maps to a Solana account and how signing authority is enforced.
+
+### Passkey adapter and challenges
+
+`createBrowserPasskeyAdapter()` accepts no options and returns `VegakeyPasskeyAdapter`. It requires a secure context, `navigator.credentials`, `PublicKeyCredential` and both native JSON option parsers. Provide a compatible custom adapter when those APIs are unavailable.
+
+| Challenge field | Type | Contract |
+| --------------- | -------------------- | ---------------------------------------------------------------------------------- |
+| `id` | `string` | Required provider challenge ID |
+| `mode` | `VegakeyPasskeyMode` | Required `"create"` or `"sign-in"`; must match the requested ceremony |
+| `expiresAt` | `number` | Required future Unix milliseconds; checked before and after external steps |
+| `options` | `unknown` | Required non-null provider options; browser adapter expects a WebAuthn JSON object |
+
+| Adapter method | Input | Result and browser behavior |
+| ------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create(challenge)` | `VegakeyPasskeyChallenge` with mode `"create"` | `Promise<unknown>`; parses `PublicKeyCredentialCreationOptionsJSON`, forces `authenticatorSelection.userVerification: "required"`, calls `navigator.credentials.create` and returns `credential.toJSON()` |
+| `get(challenge)` | Challenge with mode `"sign-in"` | `Promise<unknown>`; parses `PublicKeyCredentialRequestOptionsJSON`, forces `userVerification: "required"`, calls `navigator.credentials.get` and returns `credential.toJSON()` |
+
+All other WebAuthn option fields are provider-defined and passed through the native JSON parsers. The adapter does not set an RP ID, origin, challenge, algorithm list or timeout itself. A custom adapter may use another representation but must return a non-null credential for service verification. Adapter methods have no `AbortSignal` argument. Closing the account client invalidates local results without canceling an authenticator ceremony.
+
+### Account errors
+
+`new VegakeyAccountError(code, message, options?)` extends `Error`. `code: VegakeyAccountErrorCode` and `message: string` are required. `options` is standard `ErrorOptions` with optional `cause`. `name` is `"VegakeyAccountError"`.
+
+| Code | Cause |
+| --------------------------- | -------------------------------------------------------------------------------------- |
+| `INVALID_INPUT` | Missing provider/adapter methods, existing sign-in session or invalid access input |
+| `INVALID_PROVIDER_RESPONSE` | Malformed, mismatched or widened provider result |
+| `UNSUPPORTED_CAPABILITY` | A requested optional provider grant operation is not implemented |
+| `PROVIDER_ERROR` | Provider call rejected; original error is `cause` |
+| `PASSKEY_ERROR` | Adapter call failed or was canceled, browser support missing or no credential returned |
+| `CHALLENGE_EXPIRED` | Challenge expired before completion |
+| `SESSION_REQUIRED` | No local session for a grant operation |
+| `SESSION_EXPIRED` | Session expired during an operation |
+| `STALE_OPERATION` | Session revision changed during asynchronous work |
+| `CLIENT_CLOSED` | Operation attempted after close |
+| `OPERATION_IN_PROGRESS` | Another passkey authentication or restoration is pending |
+
+Direct browser adapter calls may also reject with native parser or WebAuthn errors. The account client wraps adapter failures as `PASSKEY_ERROR` and provider failures as `PROVIDER_ERROR`. It does not classify browser cancellation as explicit denial.
+
+## Solana client
+
+Import from `@vegakey/sdk/solana`. `createVegakeySolanaClient(options: VegakeySolanaClientOptions): VegakeySolanaClient` creates an adapter after provider sign-in. It uses `@solana/web3.js` v3.
+
+| Option | Type | Required/default |
+| ------------ | -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `accounts` | `VegakeyAccountClient` | Required current address-bearing session |
+| `chain` | `VegakeyAccountChain` | Required; must match the session's chain |
+| `connection` | `Connection` | Required host-owned RPC connection; commitment defaults to its commitment or `"confirmed"` |
+| `signer` | `VegakeySolanaTransactionSigner` | Optional; needed for signing and submission |
+
+```ts
+import { Connection, PublicKey, SystemProgram } from "@solana/web3.js";
+import { lamports } from "@vegakey/sdk/passkey-wallet";
+import { createVegakeySolanaClient } from "@vegakey/sdk/solana";
+import type { VegakeyAccountClient } from "@vegakey/sdk";
+
+export async function previewTransfer(
+	accounts: VegakeyAccountClient,
+	feePayer: PublicKey,
+	recipient: PublicKey,
+): ReturnType<Connection["simulateTransaction"]> {
+	const solana = createVegakeySolanaClient({
+		accounts,
+		chain: "solana:devnet",
+		connection: new Connection("https://api.devnet.solana.com", "confirmed"),
+	});
+	try {
+		const address = solana.getPublicKey();
+		const prepared = await solana.prepareTransaction({
+			feePayer,
+			instructions: [
+				SystemProgram.transfer({
+					fromPubkey: address,
+					toPubkey: recipient,
+					lamports: lamports(1_000),
+				}),
+			],
+		});
+		return await solana.simulateTransaction(prepared.transaction);
+	} finally {
+		solana.close();
+	}
+}
+```
+
+The example requires a signed-in Devnet provider session. Use a fee payer that can actually sign and pay fees when submitting. A provider account address can be a PDA.
+
+| Method | Arguments and all input fields | Result |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getPublicKey()` | None | `PublicKey` for the bound account |
+| `getBalance()` | None | `Promise<bigint>` in lamports |
+| `getAccountInfo()` | None | `Connection.getAccountInfo` result, including `null` for a missing account |
+| `prepareTransaction(input)` | `VegakeySolanaPrepareInput`: required `feePayer: PublicKey` and `instructions: readonly TransactionInstruction[]` | `Promise<VegakeySolanaPreparedTransaction>` with `transaction: VersionedTransaction`, `blockhash: string` and `lastValidBlockHeight: bigint`; snapshots instructions, fetches a fresh blockhash and compiles a v1 message with explicit resource limits and priority fee, bounded to 4,096 bytes |
+| `simulateTransaction(transaction)` | Required `VersionedTransaction` | `Connection.simulateTransaction` result; snapshots transaction and uses `sigVerify: false` plus configured commitment |
+| `signTransaction(transaction)` | Required `VersionedTransaction` | `Promise<VersionedTransaction>`; checks unchanged message and every required signature |
+| `signAndSendTransaction(transaction)` | Required `VersionedTransaction` | `Promise<{ signature: string }>`; signs then calls `sendRawTransaction` once with `skipPreflight: false`, configured preflight commitment and `maxRetries: 0`. Does not confirm execution |
+| `close()` | None | `void`; idempotently unsubscribes this adapter |
+
+`TransactionInstruction` fields are `programId: PublicKey`, `keys: { pubkey: PublicKey; isSigner: boolean; isWritable: boolean }[]` and `data: Uint8Array`. These are web3.js instruction inputs, not SDK permission policies.
+
+The optional signer implements `signTransaction({ session, chain, transaction }): Promise<Uint8Array>`. Every input field is required: `session` is `VegakeyAccountSession`, `chain` is `VegakeyAccountChain` and `transaction` is copied wire bytes. Return the fully signed unchanged transaction as bytes. Independently authenticate the request and authorize the exact transaction and chain. The SDK verifies signatures but does not provide the signing service.
+
+RPC operations use the host-configured endpoint without querying its genesis hash. The adapter binds to the exact session snapshot. Close and recreate it after expiry, sign-out or account changes. Closing the adapter does not close or sign out the account client. Submission errors do not establish whether a remote RPC accepted a transaction; the host owns reconciliation and confirmation.
+
+`new VegakeySolanaError(code: VegakeySolanaErrorCode, message: string, options?: ErrorOptions)` has name `"VegakeySolanaError"`. Codes are `SESSION_REQUIRED`, `SESSION_EXPIRED`, `CLIENT_CLOSED`, `STALE_OPERATION`, `CHAIN_MISMATCH`, `RPC_ERROR`, `INVALID_TRANSACTION`, `SIGNER_UNAVAILABLE`, `SIGNER_ERROR` and `INVALID_SIGNER_RESPONSE`. RPC and signer failures retain `cause`; stale or closed state takes precedence over a late external result. Legacy, v0, oversized or unconfigured signing and simulation inputs produce `INVALID_TRANSACTION` before RPC or signer calls. Invalid signed bytes, changed messages or missing/invalid signatures produce `INVALID_SIGNER_RESPONSE`.
+
+## Wallet Standard provider
+
+Import from `@vegakey/sdk/wallet`. These adapters expose an address-bearing provider session to wallet pickers. The account must control an Ed25519 key. Hosted receipts and PDA addresses do not provide that key.
+
+`createVegakeyWallet(options): VegakeyWallet` creates an unregistered wallet without opening UI. `registerVegakeyWallet(options): VegakeyWallet` also registers it for Wallet Standard discovery. Both accept `VegakeyWalletOptions`:
+
+| Option | Type | Required/default |
+| ------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts` | `VegakeyAccountClient` | Required |
+| `chain` | `VegakeyAccountChain` | Required single supported chain |
+| `signer` | `VegakeySolanaTransactionSigner` | Required `signTransaction` implementation; same inputs as the Solana signer above |
+| `connect` | `() => Promise<unknown>` | Optional; defaults to `accounts.signIn()`. A custom handler opens host-owned UI and must establish the account session before resolving |
+| `signMessage` | `VegakeyWalletMessageSigner` | Optional; advertises message signing only when supplied |
+
+`VegakeyWalletMessageSigner` receives all required fields `{ session: VegakeyAccountSession; chain: VegakeyAccountChain; message: Uint8Array }` and returns `Promise<Uint8Array>`. Return a 64-byte Ed25519 signature of the exact message from the session account. Authenticate and authorize this operation on the trusted signer.
+
+### Wallet properties and methods
+
+| Property or method | Contract |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` | `"1.0.0"` |
+| `name` | `"Vegakey"` |
+| `icon` | Vegakey SVG data URL |
+| `chains` | Frozen array containing the configured chain |
+| `accounts` | Empty until wallet connection; then a frozen array with one `WalletAccount` |
+| `features` | Frozen `VegakeyWalletFeatures` described below |
+| `dispose()` | Idempotent `void`; clears wallet access, unregisters discovery if registered, releases observers and listeners. Does not sign out or close the account client |
+
+The exposed account has `address: string`, copied `publicKey: Uint8Array`, `chains`, `features`, `label: "Vegakey"` and `icon`. Use this exact account object when signing.
+
+| Feature method | All input fields | Result and behavior |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features["standard:connect"].connect(input?)` | Optional `{ silent?: boolean }`; silent defaults to false | `Promise<{ accounts: readonly WalletAccount[] }>`; exposes an existing valid session. Silent connect returns empty accounts when signed out. Otherwise opens the configured connect flow; concurrent calls share it |
+| `features["standard:disconnect"].disconnect()` | None | `Promise<void>`; clears wallet access without provider sign-out |
+| `features["standard:events"].on(event, listener)` | `event: "change"`, `listener: (properties) => void` | Unsubscribe function; change payload is `{ accounts }` |
+| `features["solana:signTransaction"].signTransaction(...inputs)` | Each input requires `account: WalletAccount` and `transaction: Uint8Array`; optional `chain: string` must equal configured chain. Wallet Standard `options?: { preflightCommitment?: "processed" \| "confirmed" \| "finalized"; minContextSlot?: number }` is not used by this sign-only adapter | `Promise<readonly { signedTransaction: Uint8Array }[]>` in input order; accepts v1 wire transactions with explicit resource limits and priority fee, bounded to 4,096 bytes |
+| `features["solana:signMessage"].signMessage(...inputs)` | Each requires `account: WalletAccount` and `message: Uint8Array` | `Promise<readonly { signedMessage: Uint8Array; signature: Uint8Array; signatureType?: "ed25519" }[]>`; this implementation always includes `signatureType`. Feature exists only with `signMessage` option |
+
+Standard features use version `1.0.0`. Message signing uses `1.1.0`. Transaction signing advertises `supportedTransactionVersions: [1]`. There is no sign-and-send feature. The wallet requires a v1-capable consumer; older Wallet Adapter runtimes cannot deserialize v1 and must be upgraded.
+
+The wallet validates and snapshots a whole batch before invoking external signers, then signs sequentially. The wallet account must be a required signer. Returned transaction messages must be unchanged, existing signatures from other signers must be preserved and the wallet account signature must verify. Other required signatures may remain incomplete. Message signatures must verify against the account key. A later batch failure cannot undo signatures already requested.
+
+Expiry, account changes, disconnect and disposal invalidate pending results. Connect again after a session changes. Event listener exceptions do not change outcomes.
+
+`new VegakeyWalletError(code: VegakeyWalletErrorCode, message: string, options?: ErrorOptions)` extends `Error` with name `"VegakeyWalletError"` and optional `cause`. Its codes are `INVALID_INPUT` for invalid configuration or message bytes, `CLIENT_CLOSED`, `SESSION_REQUIRED`, `CHAIN_MISMATCH`, `STALE_OPERATION`, `INVALID_ACCOUNT` for an account object from another connection, `INVALID_TRANSACTION` for malformed/unsupported bytes or missing account signer, `SIGNER_ERROR` and `INVALID_SIGNER_RESPONSE`. Custom connect-handler failures propagate from that handler.

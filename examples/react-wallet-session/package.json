@@ -1,0 +1,26 @@
+{
+	"name": "@vegakey/example-react-wallet-session",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite --host 127.0.0.1 --port 3000",
+		"typecheck": "tsc --noEmit",
+		"build": "vite build",
+		"setup:workspace": "just example-react-wallet-session-setup-workspace"
+	},
+	"dependencies": {
+		"@vegakey/sdk": "link:../../packages/sdk",
+		"@vegakey/design-system": "link:../../packages/design-system",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"@vegakey/react": "link:../../packages/react"
+	},
+	"devDependencies": {
+		"typescript": "^5.8.3",
+		"@types/node": "^22.0.0",
+		"@types/react": "^19.1.8",
+		"@types/react-dom": "^19.1.6",
+		"vite": "^7.0.2"
+	}
+}

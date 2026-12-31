@@ -1,0 +1,215 @@
+---
+title: Grant format and transaction recovery
+description: Import grants, activate access, submit scoped actions and reconcile finalized results.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use the approved binding imported by login with the local key that requested it.
+For manual delivery, import the downloaded public grant first. Wallet
+commands require the compatible deployment and a private transaction fee payer.
+The current account wallet deployment uses offline Localnet. See
+[CLI overview](/cli-overview) for installation and shared flag contracts.
+
+Wallet commands require a selected key, `--rpc` and a private mode-600 `--payer`,
+including status and reconcile. The payer funds fees separately from wallet spending.
+See [shared flags and shell setup](/cli-overview#shared-flags) for selectors,
+proof origins and parser rules. Selecting another RPC does not migrate a grant.
+
+<a id="status"></a>
+
+## Wallet inspection
+
+Use these commands with an imported grant to inspect public addresses, policy and
+holdings. Each verifies the configured RPC genesis and finalized grant accounts.
+
+```sh
+vega wallet --agent claude --rpc "$RPC_URL" --payer /absolute/path/payer.json
+vega balance --agent claude --rpc "$RPC_URL" --payer /absolute/path/payer.json
+vega tokens --agent claude --token-program spl-token --rpc "$RPC_URL" --payer /absolute/path/payer.json
+```
+
+`wallet` returns the public wallet and agent bindings and decoded configured
+policy. `wallet.address` is the deposit vault; `wallet.walletAddress` is the control
+account. Use `status` for remaining budgets and current execution authority.
+`balance` returns vault and fee-payer balances as lamport strings, with a separate
+observation slot for each. `tokens` requires `--token-program spl-token` or
+`--token-program token-2022`; it returns account addresses, mints, exact base-unit
+amount strings, decimals and account states. More than 256 accounts fails without
+truncation. These commands never broadcast or change the local journal.
+
+The local `identity` command returns the selected key's public request without
+accessing the payer or RPC. Additional finalized inspection commands use the same
+key, RPC and payer flags:
+
+```sh
+vega address-balance --agent claude --address "$ADDRESS" --rpc "$RPC_URL" --payer /absolute/path/payer.json
+vega signers --agent claude --rpc "$RPC_URL" --payer /absolute/path/payer.json
+vega signer --agent claude --signer-address "$SIGNER_ADDRESS" --rpc "$RPC_URL" --payer /absolute/path/payer.json
+vega subaccounts --agent claude --rpc "$RPC_URL" --payer /absolute/path/payer.json
+vega subaccount --agent claude --subaccount-address "$SUBACCOUNT_ADDRESS" --rpc "$RPC_URL" --payer /absolute/path/payer.json
+```
+
+Signer and subaccount lists reject more than 256 records, duplicates and invalid
+ownership or parent identity. Single lookups return null when missing. Discovery
+does not grant authority to use another signer or subaccount.
+
+## Token-account cleanup
+
+`close-token-accounts` reads a JSON array of 1–16 token account addresses from
+bounded stdin. Supply `--accounts-stdin`, `--destination <rent recipient>` and
+`--token-program <spl-token|token-2022>` in addition to the shared wallet flags.
+Every account must belong to the vault and have zero token balance. The rent
+destination must differ from the sources and vault. The imported policy must
+permit the token program's CloseAccount instruction in trusted-program mode;
+direct transfer policies reject. Simulation verifies close authority and token
+extension constraints. Submission uses the normal durable journal; reconcile
+before another mutation. MCP accepts the account array inline through
+[`vega_close_token_accounts`](/mcp/vega-close-token-accounts).
+
+<a id="transfer"></a>
+
+## Token transfers
+
+`transfer-token` sends a checked transfer between existing token accounts using
+the vault as authority. All six transfer flags are required:
+
+```sh
+vega transfer-token --agent claude \
+  --source "$SOURCE_TOKEN_ACCOUNT" --destination "$DESTINATION_TOKEN_ACCOUNT" \
+  --mint "$TOKEN_MINT" --amount 1000000 --decimals 6 --token-program spl-token \
+  --rpc "$RPC_URL" --payer /absolute/path/payer.json
+```
+
+Set the account and mint variables to the intended transfer's addresses. The
+amount is a positive u64 integer in base units; `1000000` at six decimals means
+one token. `--decimals` must match the mint and be between 0 and 255. The
+destination is a token account. The command does not create accounts or supply
+extra extension accounts. `--token-program` accepts `spl-token` or `token-2022`.
+Policy checks, simulation, the signed journal and reconciliation follow
+[instruction execution](/cli/execute). Call `reconcile` after submission before
+another mutation. The equivalent MCP tool is
+[`vega_transfer_token`](/mcp/vega-transfer-token).
+
+## Import
+
+[Import](/cli/import) validates a manual grant against the selected public key,
+RPC genesis and finalized on-chain accounts before saving it. Default login saves
+service delivery automatically; later status, activation and execution perform
+independent finalized RPC checks. Import never activates or broadcasts.
+
+One key retains one binding. An unresolved signed journal blocks import; reconcile
+it first. Reimporting the same binding after settlement is allowed; a different binding rejects. Use a separate key for another grant.
+
+### Grant file
+
+Use the public file downloaded after approval. The following shows its exact
+field names with placeholder values:
+
+```json
+{
+	"version": 1,
+	"name": "Claude",
+	"publicKey": "BASE64_AGENT_P256_PUBLIC_KEY",
+	"signerAddress": "SIGNER_ACCOUNT_ADDRESS",
+	"policyAddress": "POLICY_ACCOUNT_ADDRESS",
+	"policyBase64": "BASE64_CANONICAL_POLICY_BYTES",
+	"policyHash": "LOWERCASE_HEX_POLICY_HASH",
+	"wallet": {
+		"walletAddress": "WALLET_STATE_ADDRESS",
+		"address": "WALLET_VAULT_ADDRESS",
+		"programAddress": "WALLET_PROGRAM_ADDRESS",
+		"genesisHash": "DEPLOYMENT_GENESIS_HASH",
+		"domain": "BASE64_DEPLOYMENT_DOMAIN",
+		"publicKey": "BASE64_ROOT_PUBLIC_KEY",
+		"algorithm": "ml-dsa-44",
+		"rpId": "account.vegakey.org",
+		"origins": ["https://account.vegakey.org"],
+		"network": "localnet"
+	}
+}
+```
+
+This is the CLI import/state binding format. Device HTTP delivery adds
+`wallet.accountId`; default login validates that metadata and removes it when
+storing the native binding. It retains the complete delivery in `.login.json`
+until acknowledgement. A raw poll envelope or its unconverted result is not a
+CLI grant file. Custom clients must validate the delivered metadata and binding
+before adapting that one field; do not discard arbitrary fields to pass import.
+
+The top-level and wallet objects reject extra or missing fields. `wallet.address`
+is the derived vault that holds assets; `wallet.walletAddress` is the wallet state
+account. The agent key is compressed P-256. The root algorithm can be `es256` or
+`ml-dsa-44`. The parser accepts network labels `localnet`, `devnet` and `testnet`;
+this does not supply a public-network deployment.
+
+Import verifies canonical policy bytes and their [domain-prefixed hash](/api/device/poll),
+derived vault and policy addresses, immutable root identity, the exact origin list
+and signer pointers. The exact hash rule is documented in the device API
+`AgentGrantBinding.policyHash` schema; use the SDK
+`hashPasskeyWalletPermissionPolicy` helper.
+
+The CLI accepts only canonical V3 direct-transfer or trusted-program policies with
+`maxTransactions` from 1 through `u64::MAX - 1`. V3 policies have no instruction-count
+limit; transaction encoding still imposes size and account bounds. Full-execution
+policies reject. Trusted-program policies have no financial cap. Keep the binding intact.
+
+<a id="activate"></a>
+
+<a id="execute"></a>
+
+<a id="instruction-array"></a>
+
+## Submission output
+
+Use [activate](/cli/activate), [status](/cli/status), [transfer](/cli/transfer)
+and [execute](/cli/execute) for command-specific behavior and the
+[instruction array format](/cli/execute#instruction-format).
+
+New `activate`, `transfer` and `execute` submissions return:
+
+```json
+{
+	"status": "submitted",
+	"signature": "TRANSACTION_SIGNATURE",
+	"next": "Run vega reconcile before another mutation."
+}
+```
+
+`submitted` means the RPC returned the expected signature. It does not mean the
+transaction finalized. The CLI simulates before journaling, persists the exact
+signed transaction before broadcast and rechecks authorization state before
+sending. An error after journaling still requires reconciliation. Do not issue
+a replacement action while that signature is unresolved.
+
+## Reconcile
+
+Run [reconcile](/cli/reconcile) after submission or an uncertain response.
+It reads finalized history for the exact retained signature and never resends.
+`pending` retains the journal; terminal `confirmed` or `failed` settles it.
+Reconciliation remains available after revocation or policy closure.
+
+## Recovery
+
+The state file is the key path with `.state.json` appended. For example,
+`claude.key.json` uses `claude.key.json.state.json`. It contains `version: 1`,
+the public `binding`, an optional `journal` and an optional `lastResult`.
+The journal records the exact signature, operation kind, signed transaction
+in base64 and last valid block height as a decimal string.
+
+Keep key and state together for backup and recovery. The CLI writes private
+files with mode `600`, syncs the file and parent directory and rejects symlink
+files. All input JSON files must be regular files no larger than 131,072 bytes.
+The key, payer and state require mode `600`; public grant and instruction files
+do not require that mode.
+
+If a command loses its RPC response, run `reconcile` with the same key, RPC
+and payer. Keep reconciling while the result is `pending`. Reconciliation never
+automatically retries an action. Do not delete the journal to unblock another
+mutation.
+
+A lock at `<key-path>.lock` excludes concurrent wallet commands. The file records
+the owning process's PID. After a crash, verify that process has exited before
+manually removing a stale lock. The CLI does not remove stale locks automatically.
+
+Revoke the grant in your account to stop future wallet execution. Revocation
+cannot reverse completed actions or remove allowances granted to external programs.

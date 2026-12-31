@@ -1,0 +1,6 @@
+// Local development defaults. Override in Config/Local.xcconfig (untracked).
+// $() preserves the URL's double slash through xcconfig comment parsing.
+VEGA_ACCOUNT_API_URL = http:/$()/127.0.0.1:8788/api/v1/account
+VEGA_RELYING_PARTY_ID = vegakey.localhost
+
+#include? "Local.xcconfig"

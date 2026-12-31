@@ -1,0 +1,42 @@
+---
+title: Vegakey Documentation
+description: Connect an application or agent to a passkey wallet with explicit permissions.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Vegakey connects applications and agents to a passkey-controlled Solana wallet.
+The owner approves a scoped grant; the application or agent keeps a separate
+delegate key and works within that grant until expiry or revocation.
+
+Start with [your first wallet transaction](/first-transaction) to run a local
+application and confirm a payment. Then [fund the right accounts](/fund-your-wallet)
+and [send SOL or SPL tokens](/send-payments).
+
+## Start with your integration
+
+| Build                      | Start here                                      |
+| -------------------------- | ----------------------------------------------- |
+| Web application            | [React and Next.js](/react-and-nextjs) or [TypeScript SDK](/typescript-sdk) |
+| iOS app                    | [iOS SDK](/ios-sdk)                             |
+| Agent or MCP connection    | [Connect an agent](/agent-wallet)               |
+| Account sign-in and web UI | [Account configuration](/account-configuration) |
+| Hosted application backend | [Backend authentication and approvals](/backend-authentication) |
+| Custom program integration | [Program clients](/program-clients)             |
+
+[Compare SDKs](/sdk-platforms) before choosing a deployment.
+The [playground](https://vegakey.org) previews the account interface.
+
+<a id="configure-permissions" />
+
+<a id="integration-lifecycle" />
+
+## Connect, approve and use
+
+1. [Connect a wallet](/typescript-sdk) from a browser gesture or connect an agent.
+2. Review [permissions](/permissions), limits and expiry. Approve with the wallet's main passkey.
+3. Explicitly activate the delegate, then execute allowed operations with retained operation IDs.
+4. [Manage grants](/grant-lifecycle) and [restore or recover sessions](/session-lifecycle).
+
+Account sign-in establishes identity. Wallet spending requires the program's
+verified root or an active delegate policy. A timeout can leave a transaction
+submitted: [reconcile its original operation](/errors) before another mutation.

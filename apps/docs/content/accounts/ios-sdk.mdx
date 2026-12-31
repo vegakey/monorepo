@@ -1,0 +1,132 @@
+---
+title: iOS SDK
+description: Install the Swift SDK, connect an account wallet and send SOL.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `Vegakey` for native account sign-in and wallet operations. Add `VegakeyUI` for SwiftUI trays or UIKit presentation. `VegakeyAccountCore` supplies Foundation clients with injectable transport/passkey adapters.
+
+| Start with                                     | Use                                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| [Connect an iOS wallet](#configure-the-client) | Account-service sign-in, root-backed wallet setup and SOL sends.        |
+| [Signing and key storage](/ios-signing)        | Custom ES256, ML-DSA-44, Falcon-512 or rotating Winternitz wallet keys. |
+| [Native account UI](/ios-ui)                   | Account trays or custom typed-host presentation.                        |
+
+The account client owns HTTP credentials and ceremony orchestration; the service prepares/submits wallet transactions. Its wallet bridge currently requires a local deployment and rejects public Solana clusters. Scoped grants and arbitrary program operations need your own host adapter.
+
+<a id="choose-an-entrypoint" />
+<a id="install-from-the-repository" />
+<a id="install-compatible-artifacts" />
+
+## Add the package
+
+Requires **iOS 18+ or macOS 15+, Xcode 16+ and Swift 6**. Follow
+[installation](/installation#ios) to add the Swift package in Xcode or
+`Package.swift`.
+
+A full Xcode 16+ build and signed-device PRF validation remain outstanding. Validate real ceremonies, Keychain prompts and native UI in your signed consuming app.
+
+## Configure Apple passkeys
+
+For `account.example.com`:
+
+1. Add `webcredentials:account.example.com` to Associated Domains and include it in the signed provisioning profile.
+2. Serve this AASA file at `https://account.example.com/.well-known/apple-app-site-association` with your IDs:
+
+```json
+{ "webcredentials": { "apps": ["TEAM_ID.com.example.app"] } }
+```
+
+3. Configure the service's allowed origin as `https://account.example.com`. Add `NSFaceIDUsageDescription` when using biometric user-presence providers.
+
+Apple normally derives the client-data origin from the RP ID. Keep RP, service origin and immutable wallet origin policy consistent. See [the configuration reference](/ios/account#configuration).
+
+<a id="authenticate-an-account" />
+<a id="start-a-native-connection" />
+
+## Configure the client
+
+Pin your deployment's API, RP and origin.
+
+```swift
+import AuthenticationServices
+import Foundation
+import Vegakey
+
+@MainActor
+func makeAccount(window: ASPresentationAnchor) throws -> VegaAccountClient {
+    let configuration = try VegaAccountConfiguration(
+        apiURL: URL(string: "https://api.example.com/api/v1/account")!,
+        relyingPartyID: "account.example.com",
+        origin: "https://account.example.com",
+        automaticallyConnectWallet: false
+    )
+    return try VegaAccountClient(
+        configuration: configuration,
+        presentationAnchor: { window }
+    )
+}
+```
+
+Retain the client and run these APIs on `MainActor`. This example disables automatic wallet connection to show both steps. By default signup/sign-in also connect the wallet.
+
+## Restore and connect
+
+At startup, restore without prompting or creating an account:
+
+```swift
+@MainActor
+func restoreAccount(_ account: VegaAccountClient) async throws {
+    guard try await account.restore() != nil else { return }
+    if try await account.wallet.getWallet() != nil {
+        _ = try await account.wallet.getPendingTransaction()
+    }
+}
+```
+
+From a signed-out user gesture, use `signIn()` for a returning account or `createAccount()` for registration, then connect:
+
+```swift
+@MainActor
+func signInAndConnect(_ account: VegaAccountClient) async throws -> VegaProgramWallet {
+    _ = try await account.signIn()
+    return try await account.connectWallet()
+}
+```
+
+If setup throws after authentication, inspect `account.getState()`: identity can remain signed in. Retry `connectWallet()` with the original wallet passkey. Retained setup is reconciled first; only `.approvalRequired` calls for fresh proof. Adding another sign-in passkey does not replace the wallet root.
+
+## Execute with the connected wallet
+
+The ready wallet's `address` is its receiving vault; `walletAddress` is the wallet state account.
+
+```swift
+@MainActor
+func sendSOL(
+    _ account: VegaAccountClient,
+    recipient: String
+) async throws -> String {
+    return try await account.wallet.sendSol(
+        recipient: recipient,
+        amount: "0.01"
+    )
+}
+```
+
+`sendSol` takes decimal **SOL strings** (up to nine fractional digits) and returns a confirmed signature. `getBalance()` returns decimal **lamport strings**. Keep amounts exact. Add ready-made screens with [native account UI](/ios-ui).
+
+## Retain an operation across launches
+
+A lost response can leave an accepted transfer. Before another send, call `getPendingTransaction()` and reconcile the same `operationId` with `resumeTransaction(_:)`. Record a confirmed/failed result before acknowledging it. Follow [the recovery example](/ios/session-lifecycle#recover-a-durable-operation); cancellation cannot undo submission.
+
+Continue with [Permissions](/ios/permissions) for scoped access. Method signatures are in the [Account](/ios/account) and [Wallet](/ios/wallet) references.
+
+<a id="understand-which-key-signs" />
+<a id="connect-the-host-lifecycle" />
+<a id="ios-and-browser-boundaries" />
+
+## Choose custody
+
+The standard account flow uses the enrolled Apple ES256 root passkey. Custom signing can use PRF-protected software keys or an optional ES256 Secure Enclave provider. Device-only key records do not automatically sync browser keys or provide device-loss recovery; see [signing custody](/ios/signing#prf-init).
+
+For browser APIs and transaction builders, use the [TypeScript SDK](/typescript-sdk).

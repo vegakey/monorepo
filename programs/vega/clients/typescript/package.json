@@ -1,0 +1,14 @@
+{
+	"name": "@vegakey/passkey-wallet-generated",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/generated/index.ts"
+	},
+	"dependencies": {
+		"@solana/kit": "8.6.0",
+		"@solana/program-client-core": "8.6.0"
+	}
+}

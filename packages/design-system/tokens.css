@@ -1,0 +1,241 @@
+/* Generated from VEGAKEY_TOKEN_VALUES by scripts/generate-styles.ts. */
+:root,
+:where([data-vegakey-design-system], [data-vegakey-widget]) {
+	--vegakey-grid: 8px;
+	--vegakey-grid-half: 4px;
+	--vegakey-mesh-cell-coarse: 64px;
+	--vegakey-mesh-cell-standard: 32px;
+	--vegakey-mesh-cell-fine: 16px;
+	--vegakey-mesh-cell-micro: 8px;
+	--vegakey-mesh-line-width: 0.5px;
+	--vegakey-mesh-line: #d5d9e28c;
+	--vegakey-mesh-line-strong: rgb(10 10 10 / 15%);
+	--vegakey-neutral-0: #f9f8f6;
+	--vegakey-neutral-200: #d5d9e2;
+	--vegakey-neutral-400: #999999;
+	--vegakey-neutral-600: #6c6c6c;
+	--vegakey-neutral-800: #262626;
+	--vegakey-neutral-1000: #0a0a0a;
+	--vegakey-bg: #ffffff;
+	--vegakey-card: #ffffff;
+	--vegakey-primary: #0a0a0a;
+	--vegakey-primary-text: #f9f8f6;
+	--vegakey-primary-hover: #202329;
+	--vegakey-accent: #0735b5;
+	--vegakey-on-accent: #ffffff;
+	--vegakey-action-background: var(--vegakey-primary);
+	--vegakey-action-background-hover: var(--vegakey-primary-hover);
+	--vegakey-action-text: var(--vegakey-primary-text);
+	--vegakey-secondary-background: transparent;
+	--vegakey-secondary-background-hover: var(--vegakey-sidebar-hover);
+	--vegakey-button-primary-overlay: none;
+	--vegakey-button-primary-edge: 0 0 0 0 transparent;
+	--vegakey-button-secondary-edge: inset 0 0 0 1px var(--vegakey-menu-border);
+	--vegakey-control-subdued-fill: #f4f4f5;
+	--vegakey-surface: #f9f8f6;
+	--vegakey-text: #0a0a0a;
+	--vegakey-muted: #6c6c6c;
+	--vegakey-sidebar-bg: #ffffff;
+	--vegakey-sidebar-hover: #f9f8f6;
+	--vegakey-sidebar-selected: #f4f4f5;
+	--vegakey-sidebar-text: #6c6c6c;
+	--vegakey-selected-bg: #f4f4f5;
+	--vegakey-selected-text: #0a0a0a;
+	--vegakey-text-selection-bg: #f4f4f5;
+	--vegakey-text-selection-text: #0a0a0a;
+	--vegakey-menu: #ffffff;
+	--vegakey-menu-border: rgb(10 10 10 / 15%);
+	--vegakey-menu-hover: #f4f4f5;
+	--vegakey-menu-item-hover: #f4f4f5;
+	--vegakey-menu-item-selected: #e5e7eb;
+	--vegakey-interaction-overlay: #f4f4f5;
+	--vegakey-interaction-overlay-pressed: #e5e7eb;
+	--vegakey-interaction-overlay-light: #f4f4f5;
+	--vegakey-interaction-overlay-light-pressed: #e5e7eb;
+	--vegakey-interaction-overlay-dark: #212121;
+	--vegakey-interaction-overlay-dark-pressed: #2d2d2d;
+	--vegakey-accent-sand: oklch(0.65 0.075 80);
+	--vegakey-accent-mint: oklch(0.65 0.08 160);
+	--vegakey-accent-aqua: oklch(0.65 0.085 205);
+	--vegakey-accent-sky: oklch(0.65 0.09 245);
+	--vegakey-accent-iris: oklch(0.65 0.095 285);
+	--vegakey-accent-lilac: oklch(0.65 0.105 315);
+	--vegakey-accent-rose: oklch(0.65 0.105 355);
+	--vegakey-accent-coral: oklch(0.65 0.1 35);
+	--vegakey-border-width: 0.5px;
+	--vegakey-control-border-width: 1px;
+	--vegakey-border-subtle-on-light: #d5d9e28c;
+	--vegakey-border-strong-on-light: rgb(10 10 10 / 15%);
+	--vegakey-border-subtle-on-dark: #24272b99;
+	--vegakey-border-strong-on-dark: #363738;
+	--vegakey-shadow-control-raised: drop-shadow(0 0 0.5px rgb(10 10 10 / 12%))
+		drop-shadow(0 1px 2px rgb(10 10 10 / 10%));
+	--vegakey-shadow-control-raised-dark: drop-shadow(0 0 0.5px rgb(250 250 250 / 18%))
+		drop-shadow(0 1px 2px rgb(0 0 0 / 28%));
+	--vegakey-shadow-glass: drop-shadow(0 0 0.5px rgb(10 10 10 / 10%))
+		drop-shadow(0 8px 24px rgb(10 10 10 / 10%));
+	--vegakey-shadow-glass-dark: drop-shadow(0 0 0.5px rgb(250 250 250 / 18%))
+		drop-shadow(0 8px 24px rgb(0 0 0 / 32%));
+	--vegakey-glass-filter: blur(12px) saturate(125%);
+	--vegakey-glass-strong-filter: blur(16px) saturate(125%);
+	--vegakey-glass-fill: rgb(255 255 255 / 30%);
+	--vegakey-glass-strong-fill: rgb(255 255 255 / 52%);
+	--vegakey-glass-solid: #ffffff;
+	--vegakey-glass-border: rgb(255 255 255 / 30%);
+	--vegakey-glass-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 50%), inset 0 -1px 0 rgb(10 10 10 / 7%),
+		0 12px 36px rgb(10 10 10 / 10%);
+	--vegakey-glass-sheen: linear-gradient(
+		135deg,
+		rgb(255 255 255 / 32%),
+		rgb(255 255 255 / 3%) 42%,
+		rgb(255 255 255 / 0%) 62%,
+		rgb(255 255 255 / 12%)
+	);
+	--vegakey-glass-rim: linear-gradient(
+		135deg,
+		rgb(255 255 255 / 95%),
+		rgb(255 255 255 / 15%) 32%,
+		rgb(255 255 255 / 5%) 54%,
+		rgb(255 255 255 / 65%) 77%,
+		rgb(255 255 255 / 15%)
+	);
+	--vegakey-shadow-surface:
+		0 0 0 1px rgb(10 10 10 / 5%), 0 4px 12px rgb(10 10 10 / 6%), 0 16px 40px rgb(10 10 10 / 8%);
+	--vegakey-shadow-surface-dark:
+		inset 0 1px 0 rgb(250 250 250 / 16%), 0 4px 12px rgb(0 0 0 / 20%), 0 16px 40px rgb(0 0 0 / 28%);
+	--vegakey-shadow-menu: 0 4px 12px rgb(10 10 10 / 6%), 0 16px 40px rgb(10 10 10 / 8%);
+	--vegakey-space-0: 0px;
+	--vegakey-space-half: 4px;
+	--vegakey-space-1: 8px;
+	--vegakey-space-2: 16px;
+	--vegakey-space-3: 24px;
+	--vegakey-space-4: 32px;
+	--vegakey-space-5: 40px;
+	--vegakey-space-6: 48px;
+	--vegakey-space-7: 56px;
+	--vegakey-space-8: 64px;
+	--vegakey-space-10: 80px;
+	--vegakey-space-12: 96px;
+	--vegakey-space-16: 128px;
+	--vegakey-radius-xs: 4px;
+	--vegakey-radius-sm: 8px;
+	--vegakey-radius-md: 16px;
+	--vegakey-radius-menu: 16px;
+	--vegakey-radius-menu-row: max(
+		0px,
+		calc(var(--vegakey-radius-menu) - var(--vegakey-radius-menu-gap))
+	);
+	--vegakey-radius-menu-gap: 6px;
+	--vegakey-radius-card-gap: 16px;
+	--vegakey-radius-card-inner: max(
+		0px,
+		calc(var(--vegakey-card-radius, var(--vegakey-radius-xl)) - var(--vegakey-radius-card-gap))
+	);
+	--vegakey-radius-control: var(--vegakey-radius-menu-row);
+	--vegakey-radius-lg: 24px;
+	--vegakey-radius-xl: 32px;
+	--vegakey-radius-xxl: 32px;
+	--vegakey-radius-cap: 9999px;
+	--vegakey-radius-pill: 9999px;
+	--vegakey-font-family:
+		Allo, "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+		"Segoe UI", sans-serif;
+	--vegakey-font-size-compact: 15px;
+	--vegakey-font-size-base: 16px;
+	--vegakey-font-weight-regular: 400;
+	--vegakey-font-weight-medium: 500;
+	--vegakey-line-height-base: 20px;
+	--duration-stagger: 40ms;
+	--duration-micro: 80ms;
+	--duration-quick: 150ms;
+	--duration-fast: 250ms;
+	--duration-medium: 350ms;
+	--duration-slow: 400ms;
+	--duration-very-slow: 500ms;
+	--ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-in-out: ease-in-out;
+	--ease-out: ease-out;
+	--ease-linear: linear;
+	--ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+	--ease-bounce-strong: cubic-bezier(0.34, 3.85, 0.64, 1);
+	--distance-micro: 4px;
+	--distance-small: 8px;
+	--distance-base: 16px;
+	--distance-medium: 24px;
+	--distance-large: 32px;
+	--scale-large: 0.96;
+	--scale-medium: 0.97;
+	--scale-small: 0.98;
+	--scale-tiny: 0.99;
+	--blur-small: 2px;
+	--blur-medium: 3px;
+	--blur-large: 8px;
+	--modal-open-dur: 250ms;
+	--modal-close-dur: 150ms;
+	--modal-scale: 0.96;
+	--modal-scale-close: 0.96;
+	--modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--page-slide-dur: 250ms;
+	--page-fade-dur: 250ms;
+	--page-slide-distance: 16px;
+	--page-blur: 3px;
+	--page-stagger: 0ms;
+	--page-exit-enabled: 1;
+	--page-slide-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--page-fade-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-vegakey-design-system][data-vegakey-theme="dark"],
+:root.dark,
+:where([data-vegakey-design-system][data-vegakey-theme="dark"]) {
+	--vegakey-shadow-menu: 0 4px 12px rgb(0 0 0 / 20%), 0 16px 40px rgb(0 0 0 / 28%);
+	--vegakey-glass-fill: rgb(26 26 26 / 22%);
+	--vegakey-glass-strong-fill: rgb(26 26 26 / 38%);
+	--vegakey-glass-solid: #1a1a1a;
+	--vegakey-glass-border: rgb(250 250 250 / 12%);
+	--vegakey-glass-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 12%), inset 0 -1px 0 rgb(0 0 0 / 18%),
+		0 16px 48px rgb(0 0 0 / 22%);
+	--vegakey-glass-sheen: linear-gradient(
+		135deg,
+		rgb(255 255 255 / 10%),
+		rgb(255 255 255 / 2%) 36%,
+		rgb(255 255 255 / 0%) 62%,
+		rgb(255 255 255 / 4%)
+	);
+	--vegakey-glass-rim: linear-gradient(
+		135deg,
+		rgb(255 255 255 / 50%),
+		rgb(255 255 255 / 7%) 32%,
+		rgb(255 255 255 / 2%) 54%,
+		rgb(255 255 255 / 30%) 77%,
+		rgb(255 255 255 / 8%)
+	);
+	--vegakey-bg: #0a0a0a;
+	--vegakey-card: #121212;
+	--vegakey-primary: #ffffff;
+	--vegakey-primary-text: #0a0a0a;
+	--vegakey-primary-hover: #f9f8f6;
+	--vegakey-control-subdued-fill: #212121;
+	--vegakey-surface: #1a1a1a;
+	--vegakey-text: #fafafa;
+	--vegakey-muted: #999999;
+	--vegakey-sidebar-bg: #0a0a0a;
+	--vegakey-sidebar-hover: #212121;
+	--vegakey-sidebar-selected: #212121;
+	--vegakey-sidebar-text: #999999;
+	--vegakey-selected-bg: #212121;
+	--vegakey-selected-text: #fafafa;
+	--vegakey-text-selection-bg: #212121;
+	--vegakey-text-selection-text: #f9f8f6;
+	--vegakey-menu: #121212;
+	--vegakey-menu-border: #363738;
+	--vegakey-menu-hover: #212121;
+	--vegakey-menu-item-hover: #212121;
+	--vegakey-menu-item-selected: #212121;
+	--vegakey-mesh-line: #24272b99;
+	--vegakey-mesh-line-strong: #363738;
+	--vegakey-interaction-overlay: #212121;
+	--vegakey-interaction-overlay-pressed: #2d2d2d;
+}

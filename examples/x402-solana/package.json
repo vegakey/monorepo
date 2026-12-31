@@ -1,0 +1,27 @@
+{
+	"name": "@vegakey/example-x402-solana",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"demo": "bun src/demo.ts",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@solana-program/token": "0.16.0",
+		"@solana/kit": "8.6.0",
+		"@solana/web3.js": "3.2.1",
+		"@vegakey/sdk": "link:../../packages/sdk",
+		"@wallet-standard/core": "1.1.2",
+		"@x402/core": "2.35.0",
+		"@x402/fetch": "2.35.0",
+		"@x402/svm": "2.35.0"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.3.14",
+		"@types/node": "^24.0.10",
+		"typescript": "^5.8.3",
+		"vitest": "^3.2.4"
+	}
+}

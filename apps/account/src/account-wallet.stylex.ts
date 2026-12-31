@@ -1,0 +1,107 @@
+import * as stylex from "@stylexjs/stylex";
+import { tokens } from "../../../packages/design-system/src/tokens.stylex";
+
+const compact = "@media (max-width: 720px)";
+
+export const walletStyles = stylex.create({
+	readyCard: {
+		padding: 0,
+		gap: 0,
+		overflow: "hidden",
+	},
+	title: {
+		paddingInline: { default: tokens["--vegakey-space-3"], [compact]: tokens["--vegakey-space-2"] },
+		paddingTop: { default: tokens["--vegakey-space-3"], [compact]: tokens["--vegakey-space-2"] },
+		paddingBottom: tokens["--vegakey-space-1"],
+	},
+	table: {
+		width: "100%",
+		tableLayout: "fixed",
+		borderCollapse: "collapse",
+		minWidth: 0,
+		display: { default: "table", [compact]: "block" },
+	},
+	tableHead: {
+		position: { default: "static", [compact]: "absolute" },
+		width: { default: "auto", [compact]: 1 },
+		height: { default: "auto", [compact]: 1 },
+		overflow: { default: "visible", [compact]: "hidden" },
+		clipPath: { default: "none", [compact]: "inset(50%)" },
+	},
+	tableBody: { display: { default: "table-row-group", [compact]: "block" } },
+	heading: {
+		color: tokens["--vegakey-muted"],
+		fontSize: 12,
+		fontWeight: 400,
+		lineHeight: "20px",
+		textAlign: "start",
+		paddingBlock: tokens["--vegakey-space-2"],
+		paddingInline: { default: tokens["--vegakey-space-3"], [compact]: tokens["--vegakey-space-2"] },
+		whiteSpace: "nowrap",
+	},
+	passkeyColumn: { width: "40%" },
+	row: {
+		display: { default: "table-row", [compact]: "grid" },
+		borderTopWidth: { default: 1, [compact]: 0 },
+		borderTopStyle: "solid",
+		borderTopColor: tokens["--vegakey-mesh-line"],
+	},
+	cell: {
+		display: { default: "table-cell", [compact]: "grid" },
+		gap: tokens["--vegakey-space-1"],
+		height: { default: 72, [compact]: "auto" },
+		paddingInline: { default: tokens["--vegakey-space-3"], [compact]: tokens["--vegakey-space-2"] },
+		paddingBlock: { default: tokens["--vegakey-space-1"], [compact]: tokens["--vegakey-space-2"] },
+		verticalAlign: "middle",
+		minWidth: 0,
+	},
+	passkey: {
+		fontSize: 14,
+		fontWeight: 400,
+		lineHeight: "20px",
+		textAlign: "start",
+		borderBottomWidth: { default: 0, [compact]: 1 },
+		borderBottomStyle: "solid",
+		borderBottomColor: tokens["--vegakey-mesh-line"],
+	},
+	passkeyName: {
+		display: "block",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: { default: "nowrap", [compact]: "normal" },
+		overflowWrap: "anywhere",
+	},
+	compactLabel: {
+		display: { default: "none", [compact]: "block" },
+		color: tokens["--vegakey-muted"],
+		fontSize: 12,
+		fontWeight: 400,
+		lineHeight: "20px",
+	},
+	addressValue: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: tokens["--vegakey-space-1"],
+		minWidth: 0,
+		margin: 0,
+	},
+	address: {
+		fontSize: 13,
+		lineHeight: "20px",
+		fontVariantNumeric: "tabular-nums",
+		overflowWrap: "anywhere",
+		userSelect: "all",
+		minWidth: 0,
+	},
+	copy: {
+		width: tokens["--vegakey-space-5"],
+		minWidth: tokens["--vegakey-space-5"],
+		height: tokens["--vegakey-space-5"],
+		flexShrink: 0,
+		paddingInline: 0,
+		paddingBlock: 0,
+		color: tokens["--vegakey-muted"],
+		":hover": { color: tokens["--vegakey-text"] },
+	},
+});

@@ -1,0 +1,17 @@
+# Run the worker with Node.js 24 or later. Copy this to .env in this directory.
+TEMPORAL_ADDRESS=localhost:7233
+TEMPORAL_NAMESPACE=default
+VEGAKEY_CRANK_RPC_URL=http://127.0.0.1:8899
+# Pin the program and genesis from your trusted local deployment configuration.
+VEGAKEY_CRANK_PROGRAM_ADDRESS=
+VEGAKEY_CRANK_GENESIS_HASH=
+# Dedicated funded payer outside the checkout. Its key never enters Temporal history.
+# Choose exactly one payer source. Keep the same key across worker redeploys.
+VEGAKEY_CRANK_PAYER_FILE=/absolute/path/to/crank-payer.json
+# Alternative: a retained secret string, hashed with SHA-256 to a 32-byte Ed25519 seed.
+# VEGAKEY_CRANK_PAYER_SEED=
+VEGAKEY_CRANK_INTERVAL_SECONDS=60
+VEGAKEY_CRANK_MAX_POLICIES=100
+# Optional worker HTTP readiness endpoint: GET /health, ready only while polling.
+# PORT=8080
+# HOST=::

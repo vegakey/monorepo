@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "cargo_build_sbf": "4.5.0",
+  "platform_tools": "v1.57",
+  "arch": "v3",
+  "rustc_commit": "ae660768afd467d131776918a1627e18920b230c",
+  "programs": [
+    {
+      "name": "token",
+      "repository": "https://github.com/solana-program/token",
+      "release": "p-token@v1.0.0",
+      "commit": "a94dd19750dc3b2409f73e15bb74754935b2a489",
+      "archive_sha256": "36a3b523c1df34cb7f270a779092af5f41c954166a2e3e8a1424fda578afc53c",
+      "lock_sha256": "ecd63c57bddb205f4ec0319b2a722c0af16d4a60e8ef2343f1eb361c831c9938",
+      "manifest": "pinocchio/program/Cargo.toml",
+      "build_options": [],
+      "built_filename": "pinocchio_token_program.so",
+      "filename": "spl_token.so",
+      "elf_sha256": "6d37b3af685d447d39a66625311776fc4b45979de9308a84a9367b83953d544a",
+      "elf_size": 107592,
+      "mollusk_0_15_1_sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697",
+      "upstream_release_asset": "https://github.com/solana-program/token/releases/download/p-token%40v1.0.0/spl_p_token.so",
+      "upstream_release_asset_sha256": "8190d3f7ceb6cb7a7a8d8924bff89f9f611e15ce1f806f2b6237f3311a98f697"
+    },
+    {
+      "name": "token-2022",
+      "repository": "https://github.com/solana-program/token-2022",
+      "release": "program@v10.0.0",
+      "commit": "3350a3ba856f5997c4ade91fd1e5c8b515e5df33",
+      "archive_sha256": "8b15932139e3f5db5e8cd382962dc532e9125a363a2e2ddbb34f8201365e1ee1",
+      "lock_sha256": "7bfe7c128de2436fc88732fb279f2902b79d8bbc7d0694eedf8921c84f9566a5",
+      "manifest": "program/Cargo.toml",
+      "build_options": ["--no-default-features"],
+      "built_filename": "spl_token_2022.so",
+      "filename": "spl_token_2022.so",
+      "elf_sha256": "2279e2ec39ae978497848dd380ce9c2e2a8de4d53dcc3403f2c06072104f0dca",
+      "elf_size": 459616,
+      "mollusk_0_15_1_sha256": "b2a7ce1ea6dfbcbc5ccb0e7f48f7c61dced1a86582d1c7d2e059ac54ed612da4",
+      "upstream_release_asset": "https://github.com/solana-program/token-2022/releases/download/program%40v10.0.0/spl_token_2022.so",
+      "unpadded_upstream_and_mollusk_sha256": "1ac923887d41793d89cc1f415dae6764aca5049c7eda6f6ae96ff01edeef4ed7"
+    }
+  ]
+}

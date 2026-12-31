@@ -1,0 +1,204 @@
+---
+title: Passkey-protected grant keys
+description: Encrypt independent software grant keys with a passkey PRF and execute within an explicit policy.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `@vegakey/sdk/passkey-wallet/keys` to encrypt an independent random software
+ML-DSA-44, Falcon-512, ES256 or Winternitz grant key with a passkey PRF. The root
+approves enrollment; the selected protector unlocks each signature. They may be
+the same passkey. Saved grants retain their original protector.
+
+PRF output derives an AES-256-GCM encryption key through HKDF-SHA-256; it is not
+the signing key or a wallet seed. Each signature requests verification again,
+without caching PRF output or wrapping keys. Plaintext secrets temporarily enter
+JavaScript. A compromised application can access them while unlocked. The SDK
+clears stateless raw-key buffers and serialized journals after use; underlying
+Winternitz objects can retain secrets until garbage collection. These custody
+and classical wrapping boundaries are separate from PQ signature verification.
+
+For native Swift custody, use [iOS signing and storage](/ios-signing).
+
+## Select an existing PRF passkey
+
+`selectPasskeyPrfBinding` checks browser `extension:prf` capability before
+prompting. `true` reports browser support; `false` stops; unavailable or failed
+queries are unknown. The selected credential must still return a valid 32-byte
+PRF result. Account sign-in does not prove PRF support.
+
+When local support is unknown, selection prefers a `hybrid` phone/QR hint. The
+browser controls the chooser. QR cannot add browser PRF support or retrieve an
+unsynced device-only credential absent from the phone.
+
+`getPasskeyPrfCapabilities()` returns `prf`, `hybridTransport` and
+`passkeyPlatformAuthenticator`, each as `"supported"`, `"unsupported"` or
+`"unknown"`. Selection defaults to `hint: "hybrid"`. Set `knownLocalPrf: true`
+when the local provider is known to support PRF to prefer `"client-device"`;
+an explicit `hint` takes precedence. These preferences still require actual PRF
+output from the selected credential.
+
+`selectPasskeyPrfBinding` uses an existing credential and never calls WebAuthn
+creation. Applications that explicitly want a new protector can opt in to
+`createPasskeyPrfBinding`; it is not a selection fallback.
+
+## Create, save and enroll
+
+Start with a root-configured `client` from
+`@vegakey/sdk/passkey-wallet/client`. The example uses application-provided
+`genesisHash` from the validated chain, trusted `rpId` and `origin`, finalized
+Unix `chainTime` in seconds, a `recipient` address and compatible transfer
+`instructions`. It selects an existing protection passkey with
+`selectPasskeyPrfBinding`. `checkBinding` must
+reject if the selected chain, wallet, root and protection credentials, origin or
+application session no longer matches the captured context; it is called around
+prompts and cryptographic work.
+
+`db` is an application-owned IndexedDB database with a `grant-keys` object
+store. Use structured cloning to retain `Uint8Array` fields. Resolve persistence
+only when the transaction commits:
+
+```ts
+import { Keypair } from "@solana/web3.js";
+import { PasskeyWalletAlgorithm, owners, permissions, sol } from "@vegakey/sdk/passkey-wallet";
+import {
+	createDelegateUnlock,
+	selectPasskeyPrfBinding,
+	assertPasskeyPrfBinding,
+	createPasskeyWalletPrfCredential,
+	createPasskeyWalletPrfSigner,
+	type PasskeyWalletPrfCredential,
+	type PasskeyPrfBinding,
+} from "@vegakey/sdk/passkey-wallet/keys";
+
+async function saveCredential(
+	db: IDBDatabase,
+	scope: string,
+	credential: PasskeyWalletPrfCredential,
+	protectionBinding: PasskeyPrfBinding,
+) {
+	await new Promise<void>((resolve, reject) => {
+		const tx = db.transaction("grant-keys", "readwrite");
+		tx.objectStore("grant-keys").add({ credential, protectionBinding }, scope);
+		tx.oncomplete = () => resolve();
+		tx.onabort = () => reject(tx.error ?? new Error("Grant key was not saved"));
+		tx.onerror = () => reject(tx.error ?? new Error("Grant key storage failed"));
+	});
+}
+
+// Persist this fresh signer-record allocation in the app and reuse it on retries.
+// It is separate from the generated software signing key.
+const signerRecord = await Keypair.generate();
+const signerAddress = signerRecord.publicKey.toBase58();
+const scope = JSON.stringify([
+	"my-app/grant/v1",
+	genesisHash,
+	client.programAddress,
+	client.walletAddress,
+	signerAddress,
+]);
+// Select once; retain this binding in the app and reuse it on retries.
+const protectionBinding = await selectPasskeyPrfBinding({
+	rpId,
+	origin,
+	credentials: navigator.credentials,
+	check: checkBinding,
+});
+const unlock = createDelegateUnlock({
+	credentialId: protectionBinding.credentialId,
+	...(protectionBinding.credentialTransports
+		? { credentialTransports: protectionBinding.credentialTransports }
+		: {}),
+	rpId,
+	origin,
+	scope,
+	credentials: navigator.credentials,
+	check: checkBinding,
+});
+
+const credential = await createPasskeyWalletPrfCredential({
+	algorithm: PasskeyWalletAlgorithm.MlDsa44,
+	scope,
+	unlock,
+	check: checkBinding,
+});
+// Commit the encrypted record BEFORE requesting on-chain enrollment.
+await saveCredential(db, scope, credential, protectionBinding);
+
+const delegate = createPasskeyWalletPrfSigner({
+	credential,
+	scope,
+	signerAddress,
+	unlock,
+	check: checkBinding,
+});
+const grant = await client.createGrant({
+	kind: "signature",
+	signer: signerRecord,
+	algorithm: delegate.algorithm,
+	publicKey: delegate.publicKey,
+	credential: delegate,
+	policy: permissions.transfers({
+		validFrom: chainTime,
+		validUntil: chainTime + 3600n,
+		maxTransactions: 10n,
+		nativeSol: { total: sol("1") },
+		recipients: owners([recipient]),
+	}),
+});
+
+await client.execute({
+	authority: client.vaultAddress,
+	instructions,
+	authorization: {
+		kind: "grant",
+		proof: { kind: "signature", signer: delegate },
+	},
+});
+```
+
+Retain the public `protectionBinding` alongside the encrypted record and use its
+credential ID and transports for `unlock` on reload. Before using restored
+metadata, call `assertPasskeyPrfBinding(protectionBinding, { rpId, origin })`
+with the trusted application context. The protector is separate from the generated software signing key; it may also
+be the wallet's main passkey. The low-level `createDelegateUnlock`
+helper can also reopen an existing grant with its original protection credential;
+it does not migrate saved grants to another passkey.
+
+The saved `credential` is encrypted data; `delegate` is the live signer
+configuration accepted by `createGrant` and `execute`. Root approval enrolls
+the grant, then the delegate proves possession. On reload, read the encrypted
+record from IndexedDB and recreate `unlock` and `delegate`. Reconstruct the
+expected scope from trusted application context, including the unique signer
+record address; do not take the expected scope from an untrusted saved record.
+See [Owner approvals and grants](/owner-approvals-and-grants) for policy details.
+
+The existing ES256 wallet root continues to use native WebAuthn assertions.
+Selecting `PasskeyWalletAlgorithm.Es256` here creates a separate software grant
+key. Its custom signing path synthesizes WebAuthn fields for the wire format;
+those fields do not establish native authenticator user presence or verification.
+The PRF unlock prompt is a separate passkey operation.
+
+## Storage, recovery and Winternitz
+
+Passkey synchronization does not synchronize the encrypted grant record. Back
+up ciphertext separately for the stateless algorithms, retaining its protection
+salt and binding metadata. Restoration also needs the same PRF-capable credential
+and binding context. If the credential or encrypted storage is lost, use an
+available owner recovery path to revoke the old grant and create a new one.
+
+Winternitz also needs its **encrypted, stateful journal**, beyond the saved
+credential's key handle. Pass `winternitz.store` to both helpers to select the
+same `ProtectedWinternitzStore`; the browser default uses a dedicated encrypted
+IndexedDB journal with strict durable commits. The signer additionally requires
+`winternitz.getCurrentPublicKey(signal)`, which must read the validated,
+finalized signer record on the bound chain. Use its current key, including
+rotations, rather than the credential's initial public key.
+
+Every burn reservation must commit durably before signing, under an exclusive
+lock shared by every context using that key. The default lock uses Web Locks;
+custom `winternitz.lock` and storage implementations must preserve these
+guarantees. Custom stores must reject duplicate `create` calls and resolve
+`create` and `write` only after durable commit. **Never copy, sync, restore an old backup of, or roll back a
+Winternitz journal across devices.** Reusing a one-time key can break security;
+encryption does not prevent journal rollback. If journal state is lost or
+uncertain, revoke and regrant instead of restoring it.

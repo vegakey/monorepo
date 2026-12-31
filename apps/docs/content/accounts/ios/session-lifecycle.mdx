@@ -1,0 +1,97 @@
+---
+title: Manage sessions
+description: Restore identity, observe state and recover exact native operations.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Cookie identity, the wallet root and independently enrolled grants have separate lifetimes. Restoring identity does not enroll, activate or renew a grant. Run these APIs on `MainActor`.
+
+## Restore on startup
+
+Create a client with the same API URL, RP and HTTPS origin, then explicitly restore:
+
+```swift
+import Vegakey
+
+@MainActor
+func restoreAtStartup(_ account: VegaAccountClient) async throws -> VegaProgramWallet? {
+    guard try await account.restore() != nil else { return nil }
+    guard let wallet = try await account.wallet.getWallet() else { return nil }
+    _ = try await account.wallet.getPendingTransaction()
+    return wallet
+}
+```
+
+`restore()` returns a live identity or `nil`, without prompting or connecting the wallet. A failed read does not justify a replacement account/key. Use explicit `signIn()` or `connectWallet()` from the corresponding user action. Session `expiresAt` is epoch milliseconds; `contextID` is a local login generation.
+
+## Restore native capability separately
+
+For custom delegates, reopen the exact saved credential and recovery journal, then read fresh finalized authority. Use the same pinned passkey, RP/origin, Keychain service, scope and opaque handle. See [reopen and approve](/ios-signing#reopen-approve-and-normalize).
+
+## Observe changes
+
+Account callbacks take no argument and do not fire immediately. Wallet subscriptions receive state immediately:
+
+```swift
+@MainActor
+func observeAccount(
+    _ account: VegaAccountClient,
+    renderAccount: @escaping @MainActor (VegaAccountState) -> Void,
+    renderWallet: @escaping @MainActor (VegaWalletState) -> Void
+) -> @MainActor () -> Void {
+    let stopAccount = account.subscribe {
+        renderAccount(account.getState())
+    }
+    renderAccount(account.getState())
+    let stopWallet = account.wallet.subscribe(renderWallet)
+    return {
+        stopAccount()
+        stopWallet()
+    }
+}
+```
+
+Call the returned cleanup closure when observation ends. Direct wallet observers must unsubscribe even when the account closes. For SwiftUI, `VegaAccountStore` combines both observations and formats balance as SOL; a client-based presenter observes automatically.
+
+<a id="choose-storage-at-the-provider-boundary" />
+
+## End a session or revoke a grant
+
+| Action | Effect |
+| --- | --- |
+| `try await account.signOut()` | Clears local identity immediately, attempts cookie revocation and resets credentials. Throws if revocation is unconfirmed. |
+| `account.close()` | Retires local work/state/listeners; leaves the server session. Use a new client to restore. |
+| `store.close()` / `presenter.close()` | Retires observation/presentation work; leaves the shared client usable. |
+| Session expiry | Retires local identity/wallet state; leaves independent onchain grants. |
+| Finalized root revocation / policy expiry | Stops future grant execution; does not reverse past effects. |
+
+Keep business operation IDs after sign-out so accepted transactions can be reconciled after reauthentication. Device-only HTTP credentials and signing records are separate; storage loss does not revoke grants. See [signing storage](/ios/signing#storage).
+
+Custom hosts must change `contextId` for every login, including same-account relogin, reject retired work and close/recreate presentations. [The host reference](/ios/host) defines publication/cancellation checks. Cancellation cannot undo accepted service/chain mutations; Apple prompts remain busy until their terminal callback drains.
+
+<a id="optional-provider-backed-identity" />
+
+## Recover a durable operation
+
+Before another send, check the service's retained transfer:
+
+```swift
+@MainActor
+func recoverTransfer(_ account: VegaAccountClient) async throws -> VegaWalletTransaction? {
+    guard let retained = try await account.wallet.getPendingTransaction() else {
+        return nil
+    }
+    switch retained.status {
+    case .confirmed, .failed:
+        return retained
+    case .pending, .uncertain, .awaiting:
+        return try await account.wallet.resumeTransaction(retained.operationId)
+    }
+}
+```
+
+`resumeTransaction` settles the same operation. Awaiting approval, unresolved status or timeout remains recoverable; keep the ID and offer a check-again action. Failed settlement throws; inspect `account.wallet.getState().pendingTransaction` for its retained result.
+
+Record a confirmed/failed outcome before `acknowledgeTransaction(operationId)` clears its recovery slot. Never acknowledge an unknown outcome or prepare a replacement to work around it. See [the Wallet reference](/ios/wallet#get-pending-transaction).
+
+Custom enrollment/activation/execution/revocation requires your own durable journal; follow [Transaction execution](/transaction-execution).

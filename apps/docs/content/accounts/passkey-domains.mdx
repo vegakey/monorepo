@@ -1,0 +1,74 @@
+---
+title: Passkey domains
+description: Understand RP IDs, exact origins and the separate domain scopes used by Vegakey services.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+A WebAuthn passkey belongs to the **relying party ID (RP ID)** selected when it is
+created. It is not automatically attached to every Vegakey site. WebAuthn defines
+this scope; ML-DSA and ES256 are signature algorithms and do not change it.
+
+## Domain scope and origin checks
+
+For `https://account.vegakey.org`, ordinary WebAuthn rules permit an RP ID of
+`account.vegakey.org` or its registrable parent `vegakey.org`. `.org` is the TLD
+and cannot be the RP ID. An RP ID contains no scheme, port or path.
+
+Choosing `vegakey.org` permits ceremonies on that domain and its subdomains at
+the browser layer. The verifier must still validate the exact allowed origin,
+such as `https://account.vegakey.org`. Sharing an RP ID does not share cookies,
+browser storage, account records or wallet authority. See the
+[WebAuthn RP ID rules](https://www.w3.org/TR/webauthn-3/#rp-id).
+
+| Value                         | Example                       | Purpose                                                                                             |
+| ----------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| RP ID                         | `vegakey.org`                 | Credential scope; its SHA-256 hash appears in authenticator data.                                   |
+| Browser origin                | `https://account.vegakey.org` | Exact scheme, hostname and port checked in signed client data.                                      |
+| Requesting application origin | `https://app.example.com`     | Identifies the app requesting access through the account host. It does not become the passkey RP.   |
+| Wallet deployment domain      | A 32-byte program namespace   | Binds on-chain challenges to a configured deployment. It is separate from the DNS domain and RP ID. |
+
+## Current Vegakey scopes
+
+Account sign-in, hosted approvals and wallet authorization have separate service
+contracts. An integration must use the RP ID and exact origins supplied by its
+trusted service. An application cannot widen those scopes through client options.
+
+| Surface                          | RP ID contract                                       | Additional boundary                                                                                                                     |
+| -------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Account sign-in passkeys         | The account service selects the RP ID at enrollment. | Only the service's allowed exact origins can authenticate the account.                                                                  |
+| Hosted P-256 approvals           | The dedicated HTTPS account origin's hostname.       | The current approval service requires `rpId === new URL(origin).hostname`; a parent RP with a subdomain host is rejected.               |
+| Account program wallet           | The account credential's RP ID.                      | The wallet fixes the RP ID hash and exact-origin allowlist at initialization. Account sign-in alone does not authorize a wallet action. |
+| Standalone browser demonstration | The demonstration's selected RP ID.                  | A demonstration credential is not an account credential or wallet authority.                                                            |
+
+<a id="reuse-a-local-account-passkey" />
+
+### Reuse an account passkey
+
+A credential can authenticate across account hosts only when their ceremonies use
+the same enrolled RP ID and each exact origin is accepted by the service. A
+program wallet must also allow each origin in its immutable wallet policy. A
+shared parent RP alone is insufficient.
+
+Each origin has separate sessions and browser storage. Remembered-account hints do not authenticate it.
+
+The native credential selected and approved during the account wallet's initial connection becomes its immutable root. Identity-only enrollment does not create that binding. If connection is interrupted, resume with that exact credential and the same authenticated account. A secondary sign-in passkey cannot replace the root. See [native wallet connection](/account-configuration#native-account-and-wallet-flow).
+
+<a id="local-development-and-domain-changes" />
+
+## Domain changes
+
+`accounts.example.com` and `example.com` are separate RP IDs. A credential registered
+under one cannot authenticate a ceremony requesting the other. A credential
+registered for `accounts.example.com` also cannot later be widened to
+`example.com`. Changing the service configuration does not migrate existing keys.
+
+Plan the durable RP ID before production enrollment. A new RP requires a new
+credential enrollment and a trusted account-linking process; do not promise an
+automatic migration or recovery path. Hosted lost-passkey recovery is currently
+unimplemented. The wallet program's root configuration is immutable and has no
+rotation or recovery mechanism.
+
+WebAuthn defines an optional
+[related-origin mechanism](https://www.w3.org/TR/webauthn-3/#sctn-related-origins)
+for selected additional origins. Vegakey does not configure it or use it as a
+credential migration mechanism.

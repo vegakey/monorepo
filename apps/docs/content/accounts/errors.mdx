@@ -1,0 +1,180 @@
+---
+title: Handle errors
+description: Recover native approval delivery and uncertain chain outcomes before starting another wallet action.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Handle errors at the boundary that owns the operation: popup and storage,
+device delivery or a submitted transaction.
+
+## Native popup and local failures
+
+`NativeWalletSessionError` from `@vegakey/sdk/wallet-session` carries `code`,
+`stage`, optional `operationId`, `recoveryHandle` and `recoveryAction`.
+`OPERATION_PENDING` means a bounded wait ended while its exact operation remains
+unresolved; use the handle to reconcile. `OPERATION_WAIT_ABORTED` ends local
+waiting without canceling a signed transaction. `NEEDS_RECONCILIATION`
+from preflight means a retained prepared or signed operation blocks the new
+assessment. Use its exact `operationId` and `recoveryHandle` to reconcile first. Use the recovery action to
+present an explicit next step:
+
+| Recovery action | Next step                                                                          |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `restore`       | Recover the retained request or committed approval without creating another grant. |
+| `restart`       | Offer a new explicit connection gesture after the awaiting request is terminal.    |
+| `reconcile`     | Read the exact durable signed operation before allowing another mutation.          |
+| `review`        | Review configuration, instruction or policy failure before another action.         |
+| `revoke`        | Use the main passkey to revoke already approved authority.                         |
+
+Codes are strings rather than a closed enum. Browser, configuration and injected
+transport failures can still be ordinary errors. Catch unknown thrown values and
+do not branch on message text. Call `authorize()` or `restartAuthorization()`
+directly from a gesture; catch synchronous popup failures as well as rejections.
+
+A lost response or closed popup does not prove denial. The client checks retained
+status after popup closure. `restore()` resumes exact delivery; it never creates
+a grant or activates a signer. `cancelAuthorization()` attempts to cancel the
+awaiting request. It cannot revoke an approved grant. Committed approval and
+signed transactions remain recoverable even if delivery expires.
+
+The default store requires IndexedDB structured cloning and Web Locks. Storage
+write and lock failures stop the action. Preserve its key and journal and resolve
+the storage failure. Abort signals and client closure stop local waiting; they
+cannot undo remote approval or a submitted transaction.
+
+`OPERATION_REFRESH_UNAVAILABLE` means a confirmed or failed terminal outcome was
+already persisted but the later snapshot/view refresh failed. Its stage retains
+that terminal outcome and `recoveryAction` is `reconcile`. Keep the same ID and
+saved signature; this error does not change a confirmed transaction into failure.
+Uncertain signed-journal persistence instead remains `TRANSACTION_UNRESOLVED`
+with stage `signed`. Never replace an operation because its view could not refresh.
+
+## Device approval delivery
+
+`WalletSessionDeviceError` is exported from `@vegakey/sdk/wallet-session`. It has
+`code: string`, optional `retryAfter` seconds and optional
+`stage: "awaiting" | "committed" | "terminal"` from the service. An awaiting expiration may
+permit explicit restart; committed or ambiguous expiration requires
+restoration or revocation. Its code is not an enum or a
+closed TypeScript union. The default transport recognizes these service codes:
+
+| Code                                                  | Next step                                                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `invalid_device_request`, `invalid_device_code`       | Correct the request or retained delivery credential. Do not substitute an account cookie.                                |
+| `device_expired`                                      | The delivery request expired. Check any retained approval or transaction outcome before beginning a fresh connection.    |
+| `device_canceled`, `device_denied`                    | Keep the task available. Another approval requires an explicit user action.                                              |
+| `device_consumed`                                     | Check retained import and acknowledgement state before making a new request.                                             |
+| `device_delivery_mismatch`, `device_request_conflict` | Stop and resolve the exact key, policy or delivery binding. Repeating with different credentials is not recovery.        |
+| `device_approval_committed`                           | Approval has committed. Recover the existing delivery instead of requesting another grant.                               |
+| `wallet_fresh_approval_required`                      | Return to explicit permission review and fresh approval by the wallet's main passkey. Cookie identity cannot replace it. |
+| `device_slow_down`                                    | Respect `retryAfter`. The client's normal polling loop already adjusts its interval for this response.                   |
+| `wallet_unavailable`                                  | Check compatible wallet/deployment availability. Do not assume public-network execution exists.                          |
+
+The transport and bounded waits can also produce these codes:
+
+| Code                           | Next step                                                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_device_configuration` | Correct the configured account origin. Endpoint validation may also throw a plain error.                                            |
+| `invalid_device_response`      | Stop on malformed, oversized or incorrectly bound delivery data. Do not import it.                                                  |
+| `device_outcome_unknown`       | The bounded request timed out or the service returned an unrecognized error. Preserve the request and call `restore()` to check it. |
+
+Network errors, injected transport errors and abort reasons can propagate without
+becoming `WalletSessionDeviceError`. Handle the unknown case without assuming
+approval failed. The private `deviceCode` is a delivery credential: never log it
+or include it in a URL.
+
+## Solana transactions
+
+`PasskeyWalletTransactionError` from `@vegakey/sdk/passkey-wallet/client` carries
+`signature` and `outcome: "unknown" | "failed" | "confirmed"`. It does not have
+a stable `code` property. Optional `recovery` contains `lastValidBlockHeight` and
+`requiredCommitment`, also exposed by getters with those names. Preserve them
+with the signature after uncertain broadcast, confirmation or post-submit
+cancellation. They can be absent; do not invent a validity bound. An error may follow a submitted or even confirmed
+transaction, so a rejected promise alone is not evidence that nothing happened.
+
+Low-level Winternitz recovery has two additional errors exported by
+`@vegakey/sdk/passkey-wallet/client`. `PasskeyWalletAuthorizationRecoveryError`
+carries a `recoveryId` for the retained exact approval. Use `getRecovery` or
+`reconcileRecovery` before an explicit retry with the same operation and
+`signer.authorizationRecoveryId`. `PasskeyWalletAuthorizationConfirmedError`
+carries the recovery ID and already confirmed `signature`; apply that result
+instead of executing it again. `listRecoveries()` discovers records after a
+client restart.
+
+`WinternitzRevokeRequiredError` from `@vegakey/sdk/passkey-wallet` has code
+`WINTERNITZ_REVOKE_REQUIRED`. It means the saved key cannot safely complete a
+signing retry. Revoke the grant with the root and enroll a fresh delegate.
+Never clear its consumed-key journal or sign a replacement message with the old
+key. See [one-time approval recovery](/onchain/approval-recovery#one-time-approval-recovery).
+
+For `@vegakey/sdk/wallet-session`, keep the original `operationId` and call
+`reconcile()` to inspect the exact retained signature. It returns `null` without
+a journal or `{ signature, outcome }` with `pending`, `confirmed` or `failed`.
+Those reconciliation outcomes differ from the transaction error's outcome union.
+Reconciliation never broadcasts.
+
+| Reconciliation result | Next step                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`             | Keep the journal and check again. Another mutation remains blocked.                                                             |
+| `confirmed`           | Apply the confirmed result once, then restore the public state. Reusing the same operation ID returns the retained signature.   |
+| `failed`              | Review the failure and refresh state before deciding on a new explicit action and ID. The failed ID cannot execute again.       |
+| `null`                | There is no retained signed journal to check. Inspect the original operation and current finalized grant before another action. |
+
+The client retains exact signed bytes before submission. `needsReconciliation`
+is a public observation, not a complete journal inventory: it may not update
+immediately after a failed mutation. Call `reconcile()` after an uncertain
+submission even when that flag is absent. Do not discard a retained journal,
+generate a replacement delegate or turn a timeout into a fresh transfer.
+See [transaction execution](/transaction-execution) for low-level recovery.
+
+Every mutation rechecks finalized deployment and grant bindings. A visible
+`active` state does not override expiry, revocation, exhausted counters or
+instruction restrictions. `disconnect()` and `close()` keep recovery state and
+do not revoke the grant.
+
+## Account sign-in and grants
+
+The optional provider-backed account client has a separate contract.
+`VegakeyAccountError` is exported from `@vegakey/sdk`. A canceled browser prompt
+can appear as `PASSKEY_ERROR` with the browser error in `cause`. Cancellation
+does not mean the person has no account and must never start registration.
+
+| Codes                                        | Next step                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `SESSION_REQUIRED`, `SESSION_EXPIRED`        | Restore provider identity or offer Sign in. Recheck provider grants afterward.        |
+| `CHALLENGE_EXPIRED`                          | Start fresh sign-in from a user action. Never reuse an expired credential response.   |
+| `PASSKEY_ERROR`                              | Keep sign-in available. Distinguish cancellation from unsupported passkeys in the UI. |
+| `OPERATION_IN_PROGRESS`                      | Wait for the current ceremony.                                                        |
+| `STALE_OPERATION`, `CLIENT_CLOSED`           | Discard the result and use the client that owns current identity.                     |
+| `INVALID_INPUT`, `INVALID_PROVIDER_RESPONSE` | Correct the request or provider integration.                                          |
+| `UNSUPPORTED_CAPABILITY`                     | Offer only the optional grant operations implemented by the provider.                 |
+| `PROVIDER_ERROR`                             | Check the provider's retained result before repeating a remote action.                |
+
+`signOut()` clears local identity before remote revocation. If the remote request
+fails, the client stays signed out locally. These codes and identity actions do
+not describe the native wallet-session client's errors or revoke its grant.
+See [SDK reference](/sdk-reference).
+
+## Hosted approvals
+
+Hosted approval integrations have another separate error contract:
+`VegakeyHostedError` from `@vegakey/sdk/hosted`. Keep its `operationId` when an
+outcome is unknown. `retryable: true` does not authorize duplicate execution.
+
+`USER_DENIED` and `USER_CANCELED` require another explicit interaction.
+`POPUP_BLOCKED` belongs to this hosted contract. `OUTCOME_UNKNOWN` requires
+reconciliation through the trusted service. `REQUEST_EXPIRED` and
+`SESSION_EXPIRED` require checking the previous outcome before a new request.
+`POLICY_DENIED`, `ORIGIN_MISMATCH` and `INVALID_PROOF` require fixing the trust
+binding. `UNSUPPORTED_CAPABILITY` requires an implemented flow. See
+[hosted reference](/hosted-reference) for the full list. These hosted proofs do
+not establish native on-chain execution authority.
+
+The separate `VegakeySolanaError` from `@vegakey/sdk/solana` can report
+`RPC_ERROR` or `SIGNER_ERROR` after contacting a remote service. Inspect that
+service's retained result before submitting a replacement.
+
+Keep raw credentials, private keys, cookies and provider payloads out of logs.
+An application operation ID or transaction signature can identify a retained
+result without exposing private delivery credentials.

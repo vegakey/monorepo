@@ -1,0 +1,26 @@
+{
+	"name": "@vegakey/example-next-wallet-session",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "next dev --port 3000",
+		"typecheck": "tsc --noEmit",
+		"build": "next build",
+		"setup:workspace": "just example-next-wallet-session-setup-workspace"
+	},
+	"dependencies": {
+		"@vegakey/sdk": "link:../../packages/sdk",
+		"@vegakey/design-system": "link:../../packages/design-system",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"next": "^16.0.0",
+		"@vegakey/react": "link:../../packages/react"
+	},
+	"devDependencies": {
+		"typescript": "^5.8.3",
+		"@types/node": "^22.0.0",
+		"@types/react": "^19.1.8",
+		"@types/react-dom": "^19.1.6"
+	}
+}

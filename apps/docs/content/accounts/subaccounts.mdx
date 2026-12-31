@@ -1,0 +1,76 @@
+---
+title: Subaccounts
+description: Keep funds in a separate vault under fresh parent-root approval.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+
+Subaccounts separate funds under the same passkey root. Each has a program-owned
+state record and a different vault address for receiving SOL or controlling token
+accounts. This is a local program extension that requires a compatible deployment.
+
+The state record stores the parent wallet state address, vault bump, enabled flag
+and wallet nonce consumed at creation. Those fields live on-chain. The vault has
+zero data because its purpose is to hold SOL and act as the CPI signer.
+
+| Operation              | Authorization                                                            |
+| ---------------------- | ------------------------------------------------------------------------ |
+| Create a subaccount    | Fresh parent-root approval and new record keypair signature              |
+| Enable or disable it   | Fresh parent-root approval                                               |
+| Execute an instruction | Fresh parent-root approval bound to the exact subaccount and instruction |
+
+A disabled subaccount cannot execute. Enabling it again requires another explicit
+root approval. Every operation consumes the parent wallet's shared nonce. Failed
+execution rolls back the nonce and all CPI effects together.
+
+Current subaccounts support parent-root approval only. Main-wallet scoped
+signature and native grants cannot execute from a subaccount.
+Scoped subaccount grants are not implemented. Creating a record does not create
+an agent grant. External allowances created by an earlier approved instruction
+can survive disabling the subaccount.
+
+To discover records, query the configured program with `getProgramAccounts` and
+filter for 128-byte accounts, `VGSUB001` at offset 0 and the parent wallet address
+at offset 16. Decode and validate the complete record before use. The wallet client
+provides `createSubaccount`, `getSubaccount`, `listSubaccounts`,
+`setSubaccountEnabled` and `executeSubaccount`. Keep the record keypair until
+creation confirms so retries use the same address. `executeSubaccount` takes an
+instruction whose signer authority is the returned `vaultAddress`.
+
+The portable
+`@vegakey/sdk/passkey-wallet` entrypoint exports the subaccount decoder, action
+encoders and inline instruction builders. Each wallet authorization is embedded
+in the instruction. The hosted account UI does not provision or
+list subaccounts yet.
+
+## Client methods
+
+Use these methods on `PasskeyWalletClient`. Addresses are base58 strings. Creation
+returns a validated snapshot and an optional transaction signature; an existing
+matching record needs no new creation. Toggle returns `undefined` when unchanged.
+
+```ts
+export interface PasskeyWalletSubaccountClient {
+	getSubaccount(input: {
+		subaccountAddress: string;
+		signal?: AbortSignal;
+	}): Promise<PasskeyWalletSubaccountSnapshot | null>;
+	listSubaccounts(signal?: AbortSignal): Promise<readonly PasskeyWalletSubaccountSnapshot[]>;
+	createSubaccount(input: {
+		subaccount: Keypair;
+		signal?: AbortSignal;
+	}): Promise<PasskeyWalletSubaccountSnapshot & { readonly signature?: string }>;
+	setSubaccountEnabled(input: {
+		subaccountAddress: string;
+		enabled: boolean;
+		signal?: AbortSignal;
+	}): Promise<string | undefined>;
+	executeSubaccount(input: {
+		subaccountAddress: string;
+		instruction: TransactionInstruction;
+		signal?: AbortSignal;
+	}): Promise<string>;
+}
+```
+
+Retain [durable transaction intents](/onchain/transaction-recovery) before broadcast.

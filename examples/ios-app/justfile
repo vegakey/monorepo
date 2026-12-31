@@ -1,0 +1,24 @@
+set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
+
+# List app commands (run from examples/ios-app/).
+default:
+    @just --list
+
+# Regenerate the checked-in project after adding Swift files or asset catalogs.
+generate:
+    python3 scripts/generate-project.py
+
+# Build for a generic iOS simulator; does not boot a simulator.
+build: generate
+    python3 scripts/preflight.py
+    xcodebuild -project Vega.xcodeproj -scheme Vega -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/DerivedData CODE_SIGNING_ALLOWED=NO build
+
+# Open the generated native app in Xcode.
+open: generate
+    python3 scripts/preflight.py
+    open Vega.xcodeproj
+
+# Build the SDK's required native XCFramework from source.
+native:
+    python3 scripts/preflight.py --xcode-only
+    ../../ios/scripts/build-native.sh all

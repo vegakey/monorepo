@@ -1,0 +1,105 @@
+---
+title: Account passkeys
+description: Enroll and manage account passkeys, connect a wallet and recover interrupted setup.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Account passkeys authenticate a cookie-backed identity. During explicit initial
+wallet connection, the selected native credential becomes the immutable wallet
+root, shown as **Main passkey**. Identity-only registration leaves the wallet
+unbound. Later transfers, grants and revocations require separate authorization.
+
+Use [Sign in](/sign-in) for the surface and adapter setup, or
+[Connect a wallet](/typescript-sdk) for a browser application's delegate.
+
+## Enroll or sign in
+
+Shared sign-in authenticates an existing passkey or verifies email. After email
+verification, check the confirmed account's passkey inventory. Existing passkeys
+skip enrollment; an empty inventory offers optional first-passkey enrollment.
+A failed check offers retry or **Not now** and never starts creation. Cancelling
+a prompt never registers a replacement credential.
+
+| Helper | Result |
+| --- | --- |
+| `registerPasskeyAccount`, `registerEmailAccountPasskey` | Register a credential and confirm identity without connecting a wallet. |
+| `createPasskeyAccount`, `createEmailAccountPasskey` | Register a credential and continue explicit wallet setup. An existing wallet keeps its root. |
+| `signInEmailAccountPasskey` | Authenticate an existing account credential. |
+
+These widget helpers require the trusted account service and secure-context
+WebAuthn JSON support. See the [helper reference](/react-reference#createpasskeyaccount).
+Registration without email remains a programmatic API; shared sign-in does not
+offer **Create a new account**.
+
+In Playground, first-passkey enrollment after verified email also finishes wallet
+setup. If registration succeeds but setup is interrupted, choose **Finish wallet
+setup** with that same credential and account. Do not register another credential
+to retry. A saved passkey with no ready wallet also finishes setup after email
+verification. `wallet_deployment_binding_mismatch` means the saved wallet belongs
+to a different deployment; repeating email verification cannot replace it.
+
+A passkey-only account can add verified email while retaining its account ID and
+wallet root. Account labels include Vegakey, the account name or email, and the
+UTC creation date; the credential provider controls their display.
+
+<a id="review-and-complete-an-approval" />
+
+<a id="verify-before-executing" />
+
+## Identity before authorization
+
+| Step | Establishes |
+| --- | --- |
+| Sign-in | Server-confirmed account identity. |
+| Explicit wallet setup | The selected native root, fresh on-chain possession activation and finalized binding checks. |
+| Main-passkey approval | Authority for the exact reviewed root action. |
+| Delegate activation | Possession of the separate enrolled delegate key. |
+| Delegated execution | An action within the active policy's limits. |
+
+The authenticator or credential manager retains the native passkey's private key.
+Applications receive a public binding. A secondary sign-in passkey cannot replace
+the main root. Account sessions and wallet grants have separate lifetimes.
+
+## Manage account passkeys
+
+The portal lists creation dates, recorded successful sign-ins and known providers.
+Provider labels identify a credential manager or authenticator type, not a personal
+device. **Current passkey** means the credential used for this login; **Main passkey**
+means the wallet root. Synced credentials may work on several devices.
+
+Verify the main passkey before adding a secondary credential. **Add passkey**
+prefers the device authenticator; **Add phone passkey** requests hybrid pairing.
+Removing a secondary passkey requires fresh main-key approval for that removal.
+The main credential cannot be removed. These actions do not create or revoke grants.
+
+<a id="the-separate-post-quantum-root" />
+
+## Domains and algorithms
+
+Use the enrolled RP ID and exact allowed origin; see [Passkey domains](/passkey-domains)
+before changing hosts. Account enrollment supports native ES256 and conditional
+ML-DSA-44. A browser enum does not demonstrate authenticator support. Explicit
+ML-DSA-only enrollment cannot fall back to ES256. Falcon-512 is a custom software
+signer option. [Wallet root choices](/passkey-wallet-roots) covers PRF software roots;
+the standalone Localnet workbench creates a separate wallet.
+
+<a id="separate-hosted-approval-compatibility" />
+
+<a id="scoped-agent-access" />
+
+<a id="deploy-the-trusted-host" />
+
+<a id="approval-service-requirements" />
+
+## Failures and current limits
+
+| Situation | Next step |
+| --- | --- |
+| Prompt cancelled | Retry the intended ceremony deliberately. |
+| Wallet setup unfinished | Resume with the exact registered credential and confirmed account. |
+| Required root unavailable | Use the device or credential manager holding the main passkey. |
+| Approval response lost | Restore the exact request and reconcile before another mutation. |
+| Main passkey lost | Root rotation and lost-root recovery are not implemented. Email cannot recover its private key. |
+
+The separate [hosted approval API](/hosted-reference) uses P-256 identity and
+receipts; it does not authorize this wallet.

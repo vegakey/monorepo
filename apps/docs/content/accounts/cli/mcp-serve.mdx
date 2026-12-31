@@ -1,0 +1,44 @@
+---
+title: mcp serve
+sidebarToc: false
+description: Set up an agent identity and expose approved wallet tools over local MCP stdio.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Serve native wallet commands over local MCP stdio. With `--allow-write`, tools can create the selected agent key, return a manual browser approval link and import the resulting public grant. Owner wallet creation and owner grant changes require the SDK approval flows. Default CLI [login](/cli/login) is also available and imports device delivery automatically. Remote HTTP MCP, resource OAuth and managed MCP hosting are unavailable.
+
+## Usage
+
+Set `RPC_URL` to the grant deployment's trusted RPC and replace the payer path with your private fee-payer file. See [shell setup](/cli-overview#shared-flags).
+
+```sh
+vega mcp serve --agent claude --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+```
+
+## Options
+
+| Option                   | Required or default                  | Description                                                                                    |
+| ------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `--agent <id>`           | Exactly one of `--agent` and `--key` | Select a supported ID's default key path.                                                      |
+| `--key <path>`           | Exactly one of `--agent` and `--key` | Select a key path; setup can create a missing key. Relative paths resolve at startup.          |
+| `--rpc <url>`            | Required, no default                 | HTTP or HTTPS RPC matching the imported deployment.                                            |
+| `--payer <path>`         | Required, no default                 | Private mode-600 Solana keypair JSON file for fees.                                            |
+| `--origin <origin>`      | First imported wallet origin         | Exact origin from the immutable allowlist.                                                     |
+| `--account-url <origin>` | `https://account.vegakey.org`        | Pin the account service used for manual login links.                                           |
+| `--allow-write`          | Absent                               | Expose setup, activation, SOL/token transfer, token closure and execute tools. Takes no value. |
+
+MCP requires exactly one key selector. Display names and public grant JSON are tool arguments; CLI browser/polling login flags are unavailable. The [shared parser rules](/cli-overview#shared-flags) apply. Use `vega --help`; `vega mcp serve --help` is unsupported.
+
+## Tool access and output
+
+Default tools cannot broadcast. `--allow-write` exposes setup and transaction
+tools without enlarging the imported grant. See the [tool table](/agent-mcp#choose-tool-access)
+for availability and generated schemas.
+
+Stdout carries newline-delimited JSON-RPC. Read `structuredContent` and `isError`
+from results. After submission or an uncertain call, run `vega_reconcile` before
+another mutation. Reconciliation never resends. See [MCP protocol and results](/mcp-reference#protocol).
+
+The key path, payer, RPC, account service and selected origin stay fixed for the
+process lifetime. Follow [Connect an MCP client](/agent-mcp) for configuration
+and [manual setup](/agent-mcp#set-up-through-mcp).

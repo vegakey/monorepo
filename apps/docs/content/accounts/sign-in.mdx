@@ -1,0 +1,129 @@
+---
+title: Sign in
+description: Authenticate with a passkey or email, then explicitly approve separate access requests.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `VegakeyAccountSurface` with `mode="sign-in"`. Supply an `EmailAuthAdapter`
+for cookie identity, or a trusted account client for an address-bearing provider
+session. Use the [complete dialog setup](/account-configuration#add-the-account-ui)
+for imports and presentation ownership.
+
+<a id="know-which-identity-you-are-using" />
+
+<a id="request-additional-app-access" />
+
+<a id="review-the-request-before-signing-in" />
+
+## Show requested identity data
+
+Supply `requestingOrigin` and `requestingAppName` from trusted configuration.
+List needed identity fields in `requestedPermissions`; the initial screen discloses
+them before authentication. For ordinary sign-in, update app state and close from
+`onAuthenticated`. There is no second identity approval screen.
+
+```tsx
+<VegakeyAccountSurface
+    mode="sign-in"
+    emailAuth={adapter}
+    requestingOrigin={trustedOrigin}
+    requestingAppName="Your app"
+    requestedPermissions={[VegakeyAccountPermission.UserId]}
+    onAuthenticated={(user) => {
+        setUser(user);
+        close();
+    }}
+    onClose={close}
+    onDeny={close}
+/>
+```
+
+Import `VegakeyAccountPermission` and `VegakeyAccountSurface` from `@vegakey/widget`.
+Add `.Email`, `.Name` or `.WalletAddress` only when needed and available from the
+confirmed account. The [field reference](/sdk-enums) defines the exact types.
+
+The website badge abbreviates the hostname by default; use
+`security={{ showSubdomains: true }}` to show it in full. The full trusted origin
+always controls validation. Supply `signInExpiresAt` in Unix milliseconds to show
+an explicit sign-in expiration date. If omitted, the SDK fixes the displayed date
+at seven days after the sign-in screen opens; rerenders do not extend it. Confirmed
+session expiry takes precedence. The trusted service enforces the actual session
+lifetime; the hosted account service also defaults to seven days.
+
+<a id="connect-the-native-account-wallet" />
+
+<a id="return-with-an-account-passkey" />
+
+## Continue with a passkey
+
+A provider client calls `signIn()` with a fresh challenge. An email adapter uses
+`signInWithPasskey` when supplied. Both must confirm identity through their trusted
+service. Cancellation never starts registration. Set `emailEnabled={false}` to
+retain passkey sign-in without email entry.
+
+An adapter with `signInWithPhone({ signal })` enables **Use a phone**. The browser
+controls pairing and the credential chooser. Use the intended secure origin and
+[RP ID](/passkey-domains).
+
+## Continue with email
+
+1. Enter an email address and complete the code or password step returned by the adapter.
+2. Confirm the same identity through the service.
+3. If optional passkey enrollment is supported, check the account's passkey inventory.
+   Existing passkeys skip enrollment; an empty inventory offers a first passkey.
+   A failed inventory check offers retry or **Not now** and never starts creation.
+4. Complete sign-in, or review a separately requested grant.
+
+The service owns delivery, session policy and recovery. Signing out does not delete
+a saved passkey. If the passkey is unavailable, use the provider's recovery flow.
+[Account passkeys](/passkeys) explains wallet setup and which credential becomes
+the wallet root.
+
+<a id="state-and-action-map" />
+
+## Production authentication and approval
+
+Set `signInRequestKind="grant"` or supply nonempty `grantDetails` to open explicit
+access review after authentication. An empty array alone does not require review.
+Derive rows from the exact policy, including its expiry. `VegakeyGrantField.Expires`
+is unsigned u64 Unix nanoseconds as `bigint`; policy deadlines use seconds and
+`signInExpiresAt` uses milliseconds. See [field units](/sdk-enums#expiry-and-transaction-count).
+
+Supply `onApproveSignIn(identity, signal)` for this review. Cookie identities use
+`method: "email"` or `"account"`; provider sessions use `"passkey"`. Cookie approval
+reconfirms the live session through `getSession()`. Authenticate the caller,
+validate the exact request and enforce permissions and expiry in the trusted
+service or program. Resolve only after authorization is confirmed. Display rows
+alone grant no authority. See the [callback contract](/react-reference#authentication-and-app-approval-lifecycle).
+
+Deny never invokes approval or revokes an existing identity session. Changing the
+request aborts old approval work. Missing or rejected handlers keep review open.
+After success, close and unmount from `onClose`. Local cancellation cannot undo
+remotely accepted work; reconcile it before retrying.
+
+## Keep session expiry in sync
+
+Cookie identity has a fixed deadline in `user.sessionExpiresAt`; reads do not
+renew it. Clear app state when it expires:
+
+```tsx
+import { useEffect } from "react";
+import { watchAccountSessionExpiry } from "@vegakey/widget";
+
+useEffect(() => watchAccountSessionExpiry(user, () => setUser(null)), [user]);
+```
+
+The cleanup removes the old timer and wake listeners. Your backend must also
+verify the live session. Identity expiry does not revoke a separate wallet grant.
+
+## Failures and recovery
+
+| Failure | Next step |
+| --- | --- |
+| Code rejected or expired | Request a new code after the cooldown. |
+| Identity changed or cannot be confirmed | Authenticate again and discard the previous review. |
+| Passkey cancelled | Keep the intended action available for deliberate retry. |
+| Request expired | Fetch a fresh trusted request and review it again. |
+| Sign-out failed remotely | Confirm invalidation through the provider. |
+
+See [error recovery](/errors) for uncertain approvals and transactions.

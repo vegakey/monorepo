@@ -1,0 +1,87 @@
+{
+	"name": "@vegakey/design-system",
+	"version": "0.0.0",
+	"license": "MIT",
+	"description": "Shared foundations, motion, responsive rules, and voice for Vegakey account surfaces.",
+	"type": "module",
+	"sideEffects": [
+		"./styles.css"
+	],
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"require": "./dist/index.cjs"
+		},
+		"./react": {
+			"types": "./dist/react.d.ts",
+			"import": "./dist/react.js",
+			"require": "./dist/react.cjs"
+		},
+		"./icons": {
+			"types": "./dist/icons.d.ts",
+			"import": "./dist/icons.js",
+			"require": "./dist/icons.cjs"
+		},
+		"./docs-icons": {
+			"types": "./dist/docs-icons.d.ts",
+			"import": "./dist/docs-icons.js",
+			"require": "./dist/docs-icons.cjs"
+		},
+		"./docs-icons/chrome": {
+			"types": "./dist/docs-chrome-icons.d.ts",
+			"import": "./dist/docs-chrome-icons.js",
+			"require": "./dist/docs-chrome-icons.cjs"
+		},
+		"./react.css": "./dist/stylex.css",
+		"./fonts/*": "./fonts/*",
+		"./vegakey-world-mark.svg": "./vegakey-world-mark.svg",
+		"./styles.css": "./styles.css",
+		"./tokens": {
+			"types": "./dist/tokens.stylex.d.ts",
+			"import": "./dist/tokens.stylex.js",
+			"require": "./dist/tokens.stylex.cjs"
+		},
+		"./tokens.css": "./tokens.css"
+	},
+	"files": [
+		"dist",
+		"fonts",
+		"vegakey-world-mark.svg",
+		"styles.css",
+		"THIRD_PARTY_NOTICES.md",
+		"tokens.css",
+		"HALFSPAN_SOURCE.txt"
+	],
+	"scripts": {
+		"build": "just design-system-build",
+		"check": "just design-system-check",
+		"icons:catalog": "just design-system-icons-catalog",
+		"typecheck": "just design-system-typecheck"
+	},
+	"dependencies": {
+		"@base-ui/react": "^1.6.0",
+		"@central-icons-react/round-outlined-radius-3-stroke-2": "1.1.305",
+		"@fontsource-variable/inter": "^5.3.0",
+		"@stylexjs/stylex": "^0.19.0",
+		"glisse": "1.0.2",
+		"skullet": "0.0.3",
+		"sonner": "^2.0.1"
+	},
+	"devDependencies": {
+		"@stylexjs/unplugin": "^0.19.0",
+		"@types/react": "^19.1.8",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"tsup": "^8.5.0",
+		"typescript": "^5.8.3",
+		"vitest": "^3.2.4"
+	},
+	"peerDependencies": {
+		"react": "^18.2.0 || ^19.0.0",
+		"react-dom": "^18.2.0 || ^19.0.0"
+	}
+}

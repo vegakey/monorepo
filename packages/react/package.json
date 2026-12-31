@@ -1,0 +1,87 @@
+{
+	"name": "@vegakey/react",
+	"version": "0.0.0",
+	"license": "MIT",
+	"description": "React providers and hooks for Vegakey accounts, with explicit React Native host adapters.",
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"browser": {
+				"types": "./dist/index.d.ts",
+				"import": "./dist/index.js",
+				"require": "./dist/index.cjs",
+				"default": "./dist/index.js"
+			},
+			"react-native": {
+				"types": "./dist/native.d.ts",
+				"import": "./dist/native.js",
+				"require": "./dist/native.cjs",
+				"default": "./dist/native.js"
+			},
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"require": "./dist/index.cjs"
+		},
+		"./primitives": {
+			"types": "./dist/primitives.d.ts",
+			"import": "./dist/primitives.js",
+			"require": "./dist/primitives.cjs"
+		},
+		"./hosted": {
+			"types": "./dist/hosted-accounts.d.ts",
+			"import": "./dist/hosted-accounts.js",
+			"require": "./dist/hosted-accounts.cjs"
+		},
+		"./accounts": {
+			"types": "./dist/accounts.d.ts",
+			"import": "./dist/accounts.js",
+			"require": "./dist/accounts.cjs"
+		},
+		"./wallet-session": {
+			"types": "./dist/wallet-session.d.ts",
+			"import": "./dist/wallet-session.js",
+			"require": "./dist/wallet-session.cjs"
+		},
+		"./native": {
+			"types": "./dist/native.d.ts",
+			"import": "./dist/native.js",
+			"require": "./dist/native.cjs",
+			"default": "./dist/native.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "just react-build",
+		"check": "just react-check",
+		"typecheck": "just react-typecheck"
+	},
+	"dependencies": {
+		"@base-ui/react": "^1.6.0",
+		"@vegakey/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/react": "^19.1.8",
+		"@types/react-dom": "^19.1.6",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"typescript": "^5.8.3",
+		"react-test-renderer": "19.3.0",
+		"@types/react-test-renderer": "^19.1.0"
+	},
+	"peerDependencies": {
+		"react": "^18.2.0 || ^19.0.0",
+		"react-dom": "^18.2.0 || ^19.0.0"
+	},
+	"react-native": "./dist/native.js",
+	"peerDependenciesMeta": {
+		"react-dom": {
+			"optional": true
+		}
+	}
+}

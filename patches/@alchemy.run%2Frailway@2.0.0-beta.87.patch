@@ -1,0 +1,196 @@
+diff --git a/lib/Postgres.js b/lib/Postgres.js
+index 0441ad4c343415c817155de4c172ea148970cfd4..bbc1b3b2fd30a7ae98466dac9d851348711519e5 100644
+--- a/lib/Postgres.js
++++ b/lib/Postgres.js
+@@ -11,6 +11,7 @@ import * as Redacted from "effect/Redacted";
+ import * as Schedule from "effect/Schedule";
+ import * as Stream from "effect/Stream";
+ import { environmentServiceInstances, waitUntilDeleted, projectServices, environmentVolumes, } from "./GraphQL.js";
++import { RailwayEnvironment } from "./Environment.js";
+ import { createRailwayName, matchesAlchemyPhysicalName } from "./Metadata.js";
+ import { ownedProjects } from "./Project.js";
+ export const DEFAULT_POSTGRES_IMAGE = "ghcr.io/railwayapp-templates/postgres-ssl:16";
+@@ -428,7 +429,12 @@ const waitForVolume = (environmentId, projectId, volumeId, volumeInstanceId) =>
+         schedule: Schedule.spaced("5 seconds"),
+     }));
+ };
+-const stampVolumeName = (volumeId, name) => volumeUpdateName(volumeId, name);
++const stampVolumeName = Effect.fn(function* (volumeId, name) {
++    const env = yield* yield* RailwayEnvironment;
++    // Project tokens cannot perform the cosmetic, project-wide volume rename.
++    if (env.tokenKind === "project") return;
++    yield* volumeUpdateName(volumeId, name);
++});
+ /**
+  * Observe a Postgres from its last known attributes or its props. `lookup`
+  * passes the ids it was given as a partial `output`, as a refresh would.
+diff --git a/lib/ServiceProvider.js b/lib/ServiceProvider.js
+index ef7fafd01ac770f5c7369b32888f620df9417cd7..71416851c386e9a49ff3827444b941631aa7c81a 100644
+--- a/lib/ServiceProvider.js
++++ b/lib/ServiceProvider.js
+@@ -355,13 +355,13 @@ const waitForDeploymentById = (input) => Effect.gen(function* () {
+     });
+ }).pipe(Effect.retry({
+     while: (e) => e._tag === "Railway.ServiceDeployPending",
+-    times: 15,
++    times: 90,
+     schedule: Schedule.spaced("10 seconds"),
+-}), 
++}),
+ // Surface the budget as a pending deploy so the final check below still
+ // reports a ready instance, or a failed deploy with its logs.
+ Effect.timeoutOrElse({
+-    duration: "150 seconds",
++    duration: "900 seconds",
+     orElse: () => Effect.fail(new ServiceDeployPending({ serviceId: input.serviceId, status: "pending" })),
+ }), Effect.catchTag("Railway.ServiceDeployPending", (pending) => Effect.gen(function* () {
+     const instance = yield* getInstance(input.environmentId, input.serviceId);
+@@ -440,7 +440,6 @@ const syncMounts = Effect.fn(function* (input) {
+ });
+ const serviceCreate = Query.fn((input) => serviceFields(Railway.serviceCreate({ input })));
+ const serviceUpdate = Query.fn((id, name) => serviceFields(Railway.serviceUpdate({ id, input: { name } })));
+-const serviceDisconnect = Query.fn((id) => ({ id: Railway.serviceDisconnect({ id }).id }));
+ const serviceInstanceUpdate = Query.fn((args) => Railway.serviceInstanceUpdate(args));
+ const serviceInstanceDeploy = Query.fn((environmentId, serviceId) => Railway.serviceInstanceDeployV2({ environmentId, serviceId }));
+ // Railway keeps one service per project with an instance per environment.
+@@ -790,7 +789,11 @@ export const ServiceProvider = () => Provider.effect(Service, Effect.gen(functio
+             let localSourceChanged = localContext !== undefined &&
+                 (instance?.source?.repo != null || instance?.source?.image != null);
+             if (localSourceChanged) {
+-                yield* serviceDisconnect(current.id);
++                yield* serviceInstanceUpdate({
++                    environmentId,
++                    serviceId: current.id,
++                    input: { source: { image: null, repo: null } },
++                });
+                 needsDeploy = true;
+                 instance = (yield* getInstance(environmentId, current.id)) ?? instance;
+             }
+diff --git a/lib/Volume.js b/lib/Volume.js
+index 08d220287b387bf82308600b4eb75a40225b2d5d..1735b95a5f2eba69788e5cd5a5b6e9bcb449f8ca 100644
+--- a/lib/Volume.js
++++ b/lib/Volume.js
+@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
+ import * as Schedule from "effect/Schedule";
+ import * as Semaphore from "effect/Semaphore";
+ import * as Stream from "effect/Stream";
++import { RailwayEnvironment } from "./Environment.js";
+ import { environmentVolumes, waitUntilDeleted } from "./GraphQL.js";
+ import { createRailwayName, matchesAlchemyPhysicalName } from "./Metadata.js";
+ import { MultipleVolumes } from "./MountVolume.js";
+@@ -364,9 +365,15 @@ const waitUntilGone = (input) => {
+         : findInEnvironment(input.environmentId, input.projectId, (instance) => instance.volumeId === input.volumeId).pipe(Effect.map((instance) => instance === undefined));
+     return waitUntilDeleted("Volume", input.volumeId, check);
+ };
+-const stampName = Query.fn((volumeId, name) => ({
++const updateVolumeName = Query.fn((volumeId, name) => ({
+     id: Railway.volumeUpdate({ volumeId, input: { name } }).id,
+ }));
++const stampName = Effect.fn(function* (volumeId, name) {
++    const env = yield* yield* RailwayEnvironment;
++    // Project tokens cannot perform the cosmetic, project-wide volume rename.
++    if (env.tokenKind === "project") return;
++    yield* updateVolumeName(volumeId, name);
++});
+ const volumeCreate = Query.fn((input) => {
+     const volume = Railway.volumeCreate({ input });
+     return { id: volume.id, name: volume.name };
+diff --git a/src/Postgres.ts b/src/Postgres.ts
+index e0fe06bdbed902a4908fd0e59b0dfd26e95173ce..e6c321ab7e2321d8259bfdfe98d2e6e8d29276af 100644
+--- a/src/Postgres.ts
++++ b/src/Postgres.ts
+@@ -29,6 +29,7 @@ import {
+   projectServices,
+   environmentVolumes,
+ } from "./GraphQL.ts";
++import { RailwayEnvironment } from "./Environment.ts";
+ import { createRailwayName, matchesAlchemyPhysicalName } from "./Metadata.ts";
+ import { ownedProjects, type Project } from "./Project.ts";
+ import type { Providers } from "./Providers.ts";
+@@ -819,7 +820,12 @@ const waitForVolume = (
+   );
+ };
+ 
+-const stampVolumeName = (volumeId: string, name: string) => volumeUpdateName(volumeId, name);
++const stampVolumeName = Effect.fn(function* (volumeId: string, name: string) {
++  const env = yield* yield* RailwayEnvironment;
++  // Project tokens cannot perform the cosmetic, project-wide volume rename.
++  if (env.tokenKind === "project") return;
++  yield* volumeUpdateName(volumeId, name);
++});
+ 
+ /**
+  * Observe a Postgres from its last known attributes or its props. `lookup`
+diff --git a/src/ServiceProvider.ts b/src/ServiceProvider.ts
+index 5cea38a43d4352cb8085f8ee51fa04f309a35c92..07b9ff0f01cfa359f06df5c409d96325fabe823a 100644
+--- a/src/ServiceProvider.ts
++++ b/src/ServiceProvider.ts
+@@ -638,13 +638,13 @@ const waitForDeploymentById = (input: {
+   }).pipe(
+     Effect.retry({
+       while: (e) => e._tag === "Railway.ServiceDeployPending",
+-      times: 15,
++      times: 90,
+       schedule: Schedule.spaced("10 seconds"),
+     }),
+     // Surface the budget as a pending deploy so the final check below still
+     // reports a ready instance, or a failed deploy with its logs.
+     Effect.timeoutOrElse({
+-      duration: "150 seconds",
++      duration: "900 seconds",
+       orElse: () =>
+         Effect.fail(new ServiceDeployPending({ serviceId: input.serviceId, status: "pending" })),
+     }),
+@@ -766,8 +766,6 @@ const serviceUpdate = Query.fn((id: string, name: string) =>
+   serviceFields(Railway.serviceUpdate({ id, input: { name } })),
+ );
+ 
+-const serviceDisconnect = Query.fn((id: string) => ({ id: Railway.serviceDisconnect({ id }).id }));
+-
+ const serviceInstanceUpdate = Query.fn(
+   (args: { environmentId: string; serviceId: string; input: ServiceInstanceUpdateInput }) =>
+     Railway.serviceInstanceUpdate(args),
+@@ -1198,7 +1196,11 @@ export const ServiceProvider = () =>
+             (instance?.source?.repo != null || instance?.source?.image != null);
+ 
+           if (localSourceChanged) {
+-            yield* serviceDisconnect(current.id);
++            yield* serviceInstanceUpdate({
++              environmentId,
++              serviceId: current.id,
++              input: { source: { image: null, repo: null } },
++            });
+             needsDeploy = true;
+             instance = (yield* getInstance(environmentId, current.id)) ?? instance;
+           }
+diff --git a/src/Volume.ts b/src/Volume.ts
+index 42a91e3182e1d8ac10743b57e751489f37302f46..6c4e8f2a617326c395875562fffc0c82fe9687e4 100644
+--- a/src/Volume.ts
++++ b/src/Volume.ts
+@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
+ import * as Schedule from "effect/Schedule";
+ import * as Semaphore from "effect/Semaphore";
+ import * as Stream from "effect/Stream";
++import { RailwayEnvironment } from "./Environment.ts";
+ import { environmentVolumes, waitUntilDeleted } from "./GraphQL.ts";
+ import { createRailwayName, matchesAlchemyPhysicalName } from "./Metadata.ts";
+ import { MultipleVolumes } from "./MountVolume.ts";
+@@ -613,10 +614,17 @@ const waitUntilGone = (input: {
+   return waitUntilDeleted("Volume", input.volumeId, check);
+ };
+ 
+-const stampName = Query.fn((volumeId: string, name: string) => ({
++const updateVolumeName = Query.fn((volumeId: string, name: string) => ({
+   id: Railway.volumeUpdate({ volumeId, input: { name } }).id,
+ }));
+ 
++const stampName = Effect.fn(function* (volumeId: string, name: string) {
++  const env = yield* yield* RailwayEnvironment;
++  // Project tokens cannot perform the cosmetic, project-wide volume rename.
++  if (env.tokenKind === "project") return;
++  yield* updateVolumeName(volumeId, name);
++});
++
+ const volumeCreate = Query.fn((input: VolumeCreateInput) => {
+   const volume = Railway.volumeCreate({ input });
+   return { id: volume.id, name: volume.name };

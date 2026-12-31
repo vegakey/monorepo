@@ -1,0 +1,57 @@
+---
+title: execute
+sidebarToc: false
+description: Submit a single instruction or an atomic batch within the imported policy.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Execute exact Solana instructions under the imported delegate's policy. One array entry uses single execution; multiple entries form one atomic batch in array order. Every instruction must satisfy the policy.
+
+## Usage
+
+```sh
+vega execute --agent claude --instructions ./instructions.json --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+vega reconcile --agent claude --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+```
+
+## Options
+
+Requires a key selector (`--agent <id>` or `--key <path>`), `--rpc <url>` and a private mode-600 `--payer <path>`. Optional `--origin` defaults to the first immutable wallet origin. See [shared flags and parser rules](/cli-overview#shared-flags).
+
+| Option                  | Required or default      | Description                                                                    |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------ |
+| `--instructions <path>` | Exactly one input source | Read a regular JSON file no larger than 131,072 bytes.                         |
+| `--instructions-stdin`  | Exactly one input source | Read the same JSON array from stdin, bounded to 131,072 bytes. Takes no value. |
+
+There is no default input. To supply stdin:
+
+```sh
+vega execute --agent claude --instructions-stdin --rpc "$RPC_URL" --payer /absolute/path/private-payer.json < ./instructions.json
+```
+
+## Instruction format
+
+The JSON array contains 1–255 entries. This shape uses placeholders; replace them with reviewed instruction bytes and canonical addresses allowed by the grant:
+
+```json
+[
+	{
+		"programId": "PROGRAM_ADDRESS",
+		"keys": [{ "pubkey": "WALLET_VAULT_ADDRESS", "isSigner": true, "isWritable": true }],
+		"dataBase64": ""
+	}
+]
+```
+
+Instruction objects contain exactly `programId`, `keys` and `dataBase64`; account objects contain exactly `pubkey`, `isSigner` and `isWritable`. Addresses must be canonical Solana addresses. Flags are JSON booleans. `dataBase64` uses canonical standard base64 with padding where required; an empty string means empty data. The vault is the only permitted CPI signer. Additional payer or agent CPI signers, protected wallet accounts and duplicate accounts within an instruction reject.
+
+The parser allows 32 accounts per instruction and 1,024 decoded data bytes. Single execution has a further 16-account wire limit. Batches allow 32 unique table keys across programs and accounts. The signed action must fit 1,619 bytes and the serialized v1 transaction 4,096 bytes. These limits can reject fewer than 255 instructions. Oversized requests reject before journaling or broadcast. Inline proofs have no payload upload or transport fallback.
+
+## Output and recovery
+
+A new submission returns `status: "submitted"`, its `signature` and a `next`
+reconciliation instruction. This does not establish finalized settlement.
+[Reconcile](/cli/reconcile) before another mutation, including after an uncertain
+error. See the shared [submission and recovery contract](/cli-wallet#submission-output).
+
+An accepted batch consumes one transaction count. Policies have no instruction-count limit. Trusted-program policies check program and data prefix without a financial cap. The CLI does not provide a trade router or infer slippage limits from display text.

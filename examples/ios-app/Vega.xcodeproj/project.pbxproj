@@ -1,0 +1,456 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "56";
+	"objects" = {
+		"0114EC8F92A322BEC67DA40D" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ExampleContent.swift";
+			"path" = "Sources/ExampleContent.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"02580461EB28852F21758BBA" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ShapesDynamicTray.swift";
+			"path" = "ShapesScaffold/ShapesDynamicTray.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"05FABCAB7C8DFE956D1620DE" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "9BF6C713D6D1B61B043EF920";
+		};
+		"06844C422B39F777FBE2B431" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "7FC487FFACF35403B5DEE34B";
+			"productName" = "VegakeyUI";
+		};
+		"0A4467890AD5E5EA9621DB15" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "5FAF5146F18BBBC291AEB5E1";
+		};
+		"0B0EAC1C67A2F2EB9E6EB6F7" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"05FABCAB7C8DFE956D1620DE",
+				"9980619D51F496BFDD7A3870",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"0F7CFAEDA10B281D5884262C" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "91411C837E0269E16FF2122E";
+		};
+		"21443BF36ACBEC79B12D37B7" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "AddressDisplay.swift";
+			"path" = "ShapesScaffold/AddressDisplay.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"244210E48437B6556980A702" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "YES";
+				"LastUpgradeCheck" = "1600";
+				"LastSwiftUpdateCheck" = "1600";
+				"TargetAttributes" = {
+					"34A04005BCAF206EEC990BD9" = {
+						"CreatedOnToolsVersion" = "16.0";
+					};
+				};
+			};
+			"buildConfigurationList" = "7ED5184A5487DF185E3420D0";
+			"compatibilityVersion" = "Xcode 14.0";
+			"developmentRegion" = "en";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = (
+				"en",
+				"Base",
+			);
+			"mainGroup" = "AA0596BBDB4DCC95D5D4F10C";
+			"packageReferences" = (
+				"7FC487FFACF35403B5DEE34B",
+			);
+			"productRefGroup" = "6F7199ED7B63CDA338A0FB82";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = (
+				"34A04005BCAF206EEC990BD9",
+			);
+		};
+		"2EF9ECCD715FED9D8FF379BE" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "4DA6F9A4DFAE736A497F9DE6";
+			"buildSettings" = {
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.vegakey.vega";
+				"INFOPLIST_FILE" = "Config/Info.plist";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/Vega.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"ENABLE_PREVIEWS" = "YES";
+			};
+			"name" = "Release";
+		};
+		"34A04005BCAF206EEC990BD9" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "82A58AF6F77EDCFC78A65DA6";
+			"buildPhases" = (
+				"9261F04E014268C1FB6C1C5E",
+				"0B0EAC1C67A2F2EB9E6EB6F7",
+				"B04831CC372489EBF0287850",
+			);
+			"buildRules" = (
+			);
+			"dependencies" = (
+			);
+			"name" = "Vega";
+			"packageProductDependencies" = (
+				"9BF6C713D6D1B61B043EF920",
+				"06844C422B39F777FBE2B431",
+			);
+			"productName" = "Vega";
+			"productReference" = "A8792157CB4F27FB949C035F";
+			"productType" = "com.apple.product-type.application";
+		};
+		"35A3698AA1CF5244A43504A6" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ShapesTheme.swift";
+			"path" = "ShapesScaffold/ShapesTheme.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"3F2656997B545607205A3640" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ShapesActionIcon.swift";
+			"path" = "ShapesScaffold/ShapesActionIcon.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"481C24DE72D7E8C202E32599" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ThreadShapes.swift";
+			"path" = "ShapesScaffold/ThreadShapes.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"4DA6F9A4DFAE736A497F9DE6" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.xcconfig";
+			"path" = "Config/Example.xcconfig";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"527C4CE048AAA064A6FE744E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "35A3698AA1CF5244A43504A6";
+		};
+		"583433426D3CC56DBE069831" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"21443BF36ACBEC79B12D37B7",
+				"9015F0C14C51A3F453968756",
+				"3F2656997B545607205A3640",
+				"E0379247E81DF18B21B2844B",
+				"02580461EB28852F21758BBA",
+				"35A3698AA1CF5244A43504A6",
+				"5981488808F0D64EBD0F827F",
+				"481C24DE72D7E8C202E32599",
+				"5FAF5146F18BBBC291AEB5E1",
+				"91411C837E0269E16FF2122E",
+				"794C358A9091D2BE4FBD378C",
+			);
+			"name" = "ShapesScaffold";
+			"sourceTree" = "<group>";
+		};
+		"58AACF25DC1374F443A3A32F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E0379247E81DF18B21B2844B";
+		};
+		"5981488808F0D64EBD0F827F" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ShapesTrayContent.swift";
+			"path" = "ShapesScaffold/ShapesTrayContent.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"5DF0EAF287A59303D4EFEAF3" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"SDKROOT" = "iphoneos";
+				"SWIFT_VERSION" = "5.0";
+				"DEVELOPMENT_LANGUAGE" = "en";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"SWIFT_COMPILATION_MODE" = "singlefile";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "$(inherited) DEBUG";
+				"ONLY_ACTIVE_ARCH" = "YES";
+			};
+			"name" = "Debug";
+		};
+		"5FAF5146F18BBBC291AEB5E1" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "Typography.swift";
+			"path" = "ShapesScaffold/Typography.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"6059DF26A440C2E6C76B1516" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "481C24DE72D7E8C202E32599";
+		};
+		"647F22983932505F8226C46F" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"0114EC8F92A322BEC67DA40D",
+				"690F2404D240EED3839CFAE8",
+				"E6461EF554D29CF66539558A",
+			);
+			"name" = "Sources";
+			"sourceTree" = "<group>";
+		};
+		"679E0278CD6CB807C51F19AB" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "21443BF36ACBEC79B12D37B7";
+		};
+		"690F2404D240EED3839CFAE8" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ExampleSession.swift";
+			"path" = "Sources/ExampleSession.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"690F767010AF8C8F782B7120" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "02580461EB28852F21758BBA";
+		};
+		"6F7199ED7B63CDA338A0FB82" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"A8792157CB4F27FB949C035F",
+			);
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"794C358A9091D2BE4FBD378C" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "folder.assetcatalog";
+			"name" = "Assets.xcassets";
+			"path" = "ShapesScaffold/Assets.xcassets";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"7ED5184A5487DF185E3420D0" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"5DF0EAF287A59303D4EFEAF3",
+				"C62D9534737287C44FD6EF43",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"7FC487FFACF35403B5DEE34B" = {
+			"isa" = "XCLocalSwiftPackageReference";
+			"relativePath" = "../../ios";
+		};
+		"82A58AF6F77EDCFC78A65DA6" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = (
+				"B8EB4DC6EE71CC2FBFD201B8",
+				"2EF9ECCD715FED9D8FF379BE",
+			);
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"832BF25E71DA856A0DBFA3CD" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "690F2404D240EED3839CFAE8";
+		};
+		"8D3EBF75FEF31D9D16E6DDFB" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.plist.xml";
+			"path" = "Config/Info.plist";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"9015F0C14C51A3F453968756" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "OnboardingStyle.swift";
+			"path" = "ShapesScaffold/OnboardingStyle.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"91411C837E0269E16FF2122E" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "WelcomeCloseUpHero.swift";
+			"path" = "ShapesScaffold/WelcomeCloseUpHero.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"9261F04E014268C1FB6C1C5E" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"DF9AA72118C7EFC7F60FEABE",
+				"832BF25E71DA856A0DBFA3CD",
+				"F45CB51FBA40B2000692957B",
+				"679E0278CD6CB807C51F19AB",
+				"CF8991B276F721831953B36B",
+				"BAFE4A9DEF3AF3AACF78AD7F",
+				"58AACF25DC1374F443A3A32F",
+				"690F767010AF8C8F782B7120",
+				"527C4CE048AAA064A6FE744E",
+				"E8EE910E876F687DBAA53BF1",
+				"6059DF26A440C2E6C76B1516",
+				"0A4467890AD5E5EA9621DB15",
+				"0F7CFAEDA10B281D5884262C",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"9980619D51F496BFDD7A3870" = {
+			"isa" = "PBXBuildFile";
+			"productRef" = "06844C422B39F777FBE2B431";
+		};
+		"9B559F57AE78FD64C82512FA" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"4DA6F9A4DFAE736A497F9DE6",
+				"8D3EBF75FEF31D9D16E6DDFB",
+				"9F8F1773DF987C522A2FABC2",
+			);
+			"name" = "Config";
+			"sourceTree" = "<group>";
+		};
+		"9BF6C713D6D1B61B043EF920" = {
+			"isa" = "XCSwiftPackageProductDependency";
+			"package" = "7FC487FFACF35403B5DEE34B";
+			"productName" = "Vegakey";
+		};
+		"9F8F1773DF987C522A2FABC2" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.plist.entitlements";
+			"path" = "Config/Vega.entitlements";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A8792157CB4F27FB949C035F" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "Vega.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"AA0596BBDB4DCC95D5D4F10C" = {
+			"isa" = "PBXGroup";
+			"children" = (
+				"647F22983932505F8226C46F",
+				"583433426D3CC56DBE069831",
+				"9B559F57AE78FD64C82512FA",
+				"6F7199ED7B63CDA338A0FB82",
+			);
+			"sourceTree" = "<group>";
+		};
+		"B04831CC372489EBF0287850" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"FDEEA58697DCBAAA7D3A0AB6",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"B8EB4DC6EE71CC2FBFD201B8" = {
+			"isa" = "XCBuildConfiguration";
+			"baseConfigurationReference" = "4DA6F9A4DFAE736A497F9DE6";
+			"buildSettings" = {
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.vegakey.vega";
+				"INFOPLIST_FILE" = "Config/Info.plist";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/Vega.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"MARKETING_VERSION" = "1.0";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"ENABLE_PREVIEWS" = "YES";
+			};
+			"name" = "Debug";
+		};
+		"BAFE4A9DEF3AF3AACF78AD7F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "3F2656997B545607205A3640";
+		};
+		"C62D9534737287C44FD6EF43" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"SDKROOT" = "iphoneos";
+				"SWIFT_VERSION" = "5.0";
+				"DEVELOPMENT_LANGUAGE" = "en";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"ENABLE_TESTABILITY" = "NO";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+			};
+			"name" = "Release";
+		};
+		"CF8991B276F721831953B36B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "9015F0C14C51A3F453968756";
+		};
+		"DF9AA72118C7EFC7F60FEABE" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "0114EC8F92A322BEC67DA40D";
+		};
+		"E0379247E81DF18B21B2844B" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "ShapesCopyFeedback.swift";
+			"path" = "ShapesScaffold/ShapesCopyFeedback.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"E6461EF554D29CF66539558A" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "VegaApp.swift";
+			"path" = "Sources/VegaApp.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"E8EE910E876F687DBAA53BF1" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "5981488808F0D64EBD0F827F";
+		};
+		"F45CB51FBA40B2000692957B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E6461EF554D29CF66539558A";
+		};
+		"FDEEA58697DCBAAA7D3A0AB6" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "794C358A9091D2BE4FBD378C";
+		};
+	};
+	"rootObject" = "244210E48437B6556980A702";
+}

@@ -1,0 +1,100 @@
+---
+title: One-time approval recovery
+description: Retain exact Winternitz authorizations and reconcile attempts before retrying.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `@vegakey/sdk/passkey-wallet/client`. This store retains one-time authorizations;
+the host's [transaction journal](/onchain/transaction-recovery) and the delegate's
+key store have separate duties. Keep all three across reloads.
+
+## Winternitz signer
+
+`createWinternitzDelegateCredential` and `createWinternitzDelegateSigner` from
+`@vegakey/sdk/passkey-wallet` provide durable browser signing. Supply a trusted
+current-key read from the bound chain. Key reservation is irreversible; only the
+saved exact proof may be retried. Continue under the successor only after it is
+finalized on chain.
+
+## One-time approval recovery
+
+Software Winternitz signing uses a separate durable recovery store. Browser defaults use `createPasskeyWalletRecoveryStore()` and
+`browserPasskeyWalletRecoveryLock`, exported from `@vegakey/sdk/passkey-wallet/client`.
+They open IndexedDB lazily, require strict commit durability and serialize work
+through Web Locks. There is no in-memory fallback. Ordinary inline operations
+with reusable signers do not require this storage.
+
+For a server or custom storage environment, supply `recovery: { store, lock }`.
+The store implements `read(id)`, `list(scope)`, `create(record)` and `write(record)`.
+Creates reject duplicate IDs; writes reject missing records. Resolve writes only
+after durable commit, clone records at every boundary, and never restore older
+acknowledged state. The lock must serialize the same recovery scope across all
+processes. Do not call back into the client from storage or lock callbacks.
+Records contain exact approvals or signed transactions;
+keep them in trusted private storage. JSON adapters must preserve `bigint` and
+`Uint8Array` values without loss.
+
+| Method                    | Behavior                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `listRecoveries()`        | Discover saved authorization records for this client's binding.                                                                        |
+| `getRecovery(id)`         | Read one summary, without private keys or signed transaction bytes.                                                                                |
+| `reconcileRecovery(id)`   | Check retained transaction outcomes without resubmitting.                                                                                          |
+
+Keep the same wallet, deployment, payer and signing policy when reopening a
+client for recovery. Reconcile retained approvals and transaction outcomes before
+retrying the same action.
+
+Transaction summaries report `pending`, `confirmed`, `failed` or `expired`.
+A remote signing attempt can have `signature: null` if it never returned a
+queryable payer signature. Its `expired` status means finalized chain evidence
+proves the transaction can no longer land; it does not prove that it never
+landed. Keep the exact approval and inspect chain state before choosing another
+action.
+
+For software Winternitz signing, the client measures the complete transaction
+before invoking the signer and saves the exact authorization first. Failures
+after approval can expose `PasskeyWalletAuthorizationRecoveryError.recoveryId`;
+transaction errors retain their existing signature and outcome. Use
+`listRecoveries()` when no recovery ID was returned. Reconcile the retained ID,
+then retry the same operation with `authorizationRecoveryId` on its
+signer configuration. Recovery retains the original nonce and expiry and checks
+the exact operation; changed inputs cannot become a replacement approval.
+Already confirmed authorizations cannot execute again. Expired, revoked or
+otherwise unusable approvals require owner recovery instead of a fresh message
+under the consumed key.
+
+Retain both this store and the separate Winternitz key store. If a crash occurs
+after the key's irreversible reservation but before its proof is saved, the
+client cannot manufacture that proof: revoke the grant with the root and enroll
+a fresh delegate. Neither clearing client recovery nor restoring old key state
+is a safe retry mechanism.
+
+## listRecoveries
+
+```ts
+interface PasskeyWalletClient {
+	listRecoveries(): Promise<readonly PasskeyWalletRecovery[]>;
+}
+```
+
+Returns readonly recovery summaries without signed transaction bytes. Use the same wallet, deployment, payer and signing `policy` when reopening. Software Winternitz signing requires durable recovery storage.
+
+## getRecovery
+
+```ts
+interface PasskeyWalletClient {
+	getRecovery(id: string): Promise<PasskeyWalletRecovery>;
+}
+```
+
+`id` is the retained recovery ID. Returns public `status` and transaction outcomes without private keys or signed transaction bytes. Missing records or binding mismatches reject. Storage preserves bigint and `Uint8Array` values internally.
+
+## reconcileRecovery
+
+```ts
+interface PasskeyWalletClient {
+	reconcileRecovery(id: string): Promise<PasskeyWalletRecovery>;
+}
+```
+
+`id` selects a retained authorization record. Returns its updated recovery summary. Transactions report pending, confirmed, failed or expired; expired proves a transaction can no longer land, not that it never landed. Reconcile before choosing a retry.

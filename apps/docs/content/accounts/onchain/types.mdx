@@ -1,0 +1,189 @@
+---
+title: Values, state and types
+description: Portable types, constants, state decoding and vault derivation.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Import portable APIs from `@vegakey/sdk/passkey-wallet`. Raw wire addresses and
+hashes are 32-byte arrays; RPC addresses are base58 strings. Integers on wire are
+little endian. Amounts and counters are u64 bigint; timestamps are i64 Unix seconds.
+
+## Portable values and types
+
+Canonical policy addresses, wire addresses and hashes are raw 32-byte `Uint8Array`
+values. Policy builders additionally normalize `PermissionAddressInput` as
+[described in scoped permissions](/onchain/permissions#scoped-permission-apis); portable raw instruction builders still
+require byte addresses. Amounts and nonces
+are `bigint` unsigned 64-bit integers. Expiries and deadlines are `bigint` signed
+64-bit Unix seconds. Wire integers use little endian. Encode an action before
+creating its challenge. Preserve the exact signed assertion bytes.
+
+Portable wire helpers do not load a Solana transport, React, server or post-quantum
+signing library. Permission PDA derivation dynamically loads the Solana public-key
+implementation only when that helper is called. Its byte module validates and copies inputs and uses WebCrypto
+SHA-256 for hashes. Builders perform no ML-DSA signing or signature verification,
+RPC requests or transaction submission. The explicit browser helper invokes
+WebAuthn. Internal byte helpers are not public entrypoint exports.
+
+### Constants
+
+| Export                                    | Value                                                      |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| `PASSKEY_WALLET_ACCOUNT_SIZE`             | `20928` wallet state bytes                                 |
+| `PASSKEY_WALLET_PUBLIC_KEY_SIZE`          | `1312` raw ML-DSA-44 public-key bytes                      |
+| `PASSKEY_WALLET_SIGNATURE_SIZE`           | `2420` ML-DSA-44 signature bytes                           |
+| `PASSKEY_WALLET_ES256_PUBLIC_KEY_SIZE`    | `33` compressed SEC1 P-256 public-key bytes                |
+| `PASSKEY_WALLET_ES256_SIGNATURE_SIZE`     | `64` compact low-S P-256 signature bytes                   |
+| `PASSKEY_WALLET_FALCON_PUBLIC_KEY_SIZE`   | `897` standard Falcon-512 public-key bytes                 |
+| `PASSKEY_WALLET_FALCON_SIGNATURE_SIZE`    | `666` compressed signature buffer bytes                    |
+| `PASSKEY_WALLET_FALCON_PREPARED_KEY_SIZE` | `1024` opaque prepared public-key bytes                    |
+| `PASSKEY_WALLET_FALCON_ACCOUNT_SIZE`      | `1440` complete Falcon wallet bytes                        |
+
+### Shared interfaces
+
+Every field below is required unless marked optional. Exported interface fields
+are readonly. Inline builder input objects use the same field types.
+
+| Export                         | Complete fields                                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PasskeyWalletAccountMeta`     | `address: Uint8Array`, `isSigner: boolean`, `isWritable: boolean`                                                                                            |
+| `PasskeyWalletInstruction`     | `programAddress: Uint8Array`, `accounts: readonly PasskeyWalletAccountMeta[]`, `data: Uint8Array`                                                            |
+| `PasskeyWalletCpiAction`       | `targetProgram: Uint8Array`, `accounts: readonly PasskeyWalletAccountMeta[]`, `data: Uint8Array`                                                             |
+| `PasskeyWalletAlgorithm`       | Runtime enum: `.MlDsa44`, `.Es256`, `.Falcon512` and `.Winternitz` (delegate only); see [Signing algorithm enum](/onchain/types#signing-algorithm-enum) |
+| `PasskeyWalletAuthorization`   | Complete readonly fields in the public type excerpt below.                                                                                                   |
+| `PasskeyWalletAssertion`       | `authenticatorData: Uint8Array`, `clientDataJSON: Uint8Array`, `signature: Uint8Array`                                                                       |
+| `PasskeyWalletAssertionPolicy` | `rpIdHash: Uint8Array`, `origin: string`                                                                                                                     |
+| `PasskeyWalletState`           | Complete readonly fields in the public type excerpt below.                                                                                                   |
+
+Public type excerpts (including all state fields):
+
+```ts
+import type { PasskeyWalletAlgorithm } from "@vegakey/sdk/passkey-wallet";
+
+export interface PasskeyWalletAuthorization {
+	readonly programAddress: Uint8Array;
+	readonly walletAddress: Uint8Array;
+	readonly domain: Uint8Array;
+	readonly nonce: bigint;
+	readonly expiry: bigint;
+	readonly kind: 2 | 9 | 10 | 13 | 14 | 16 | 17 | 18 | 19 | 20 | 21 | 40 | 41 | 42 | 43;
+	/** Exact encoded action. Selected-signer execution includes the signer address prefix. */
+	readonly action: Uint8Array;
+}
+
+export interface PasskeyWalletState {
+	/** Root activation was verified by the program. */
+	readonly activated: boolean;
+	readonly algorithm: PasskeyWalletAlgorithm;
+	/** Compressed SEC1 P-256 root key, or null for a prepared root. */
+	readonly publicKey: Uint8Array | null;
+	/** Program-retained identity used by the activation policy commitment. */
+	readonly rootIdentity: Uint8Array;
+	/** SHA256(raw Falcon public key), ML-DSA's 64-byte SHAKE digest or null for ES256. */
+	readonly publicKeyHash: Uint8Array | null;
+	readonly busy: boolean;
+	readonly vaultBump: number;
+	readonly nonce: bigint;
+	/** Root operation sequence; revocations use it instead of the shared nonce. */
+	readonly ownerSequence: bigint;
+	readonly domain: Uint8Array;
+	readonly rpIdHash: Uint8Array;
+	readonly origin: string;
+	/** Immutable ordered list of exact origins. */
+	readonly origins: readonly string[];
+	/** Stored exact-list origin encoding. */
+	readonly originMode: 1;
+	/** Opaque upstream prepared key bytes. Falcon excludes its separate 32-byte digest. */
+	readonly preparedVerifyingKey: Uint8Array;
+}
+```
+
+The kind identifies the exact signed operation and must be retained unchanged in
+journal storage. `2` authorizes single CPI, `10` a batch and `9` activates a wallet.
+Kinds `13`–`21` and `43` cover
+[signer/grant operations](/onchain/additional-signers#additional-signer-wire-contract); `40`–`42` cover
+[subaccounts](/subaccounts). Activation action is 96 bytes: raw genesis hash, activation policy commitment and a fresh nonzero 32-byte ceremony context.
+`preparedVerifyingKey` contains opaque upstream ML-DSA or Falcon verifier bytes. Never use it
+as a raw credential public key. ES256 wallet state exposes the compressed SEC1 key.
+`rootIdentity` contains the activation identity: the ES256 key, ML-DSA 64-byte hash
+or Falcon 32-byte hash. `publicKeyHash` is that hash for the post-quantum algorithms
+and null for ES256.
+
+Origins must be exact serialized HTTPS origins or HTTP origins on `localhost` or
+`127.0.0.1`. The bounded profile permits 1–192 ASCII bytes with no path,
+userinfo, query, fragment or trailing slash. Use a canonical origin, not a URL
+with a default port. Domain and RP ID hash must be nonzero.
+
+## decodePasskeyWalletState(data)
+
+Accepts exactly 20,928 bytes for ML-DSA/ES256 or 1,440 bytes for Falcon and returns `PasskeyWalletState`. It validates the
+header, flags, reserved bytes, exact origin-list storage and nonzero policy values.
+Root policy uses origin mode `1`. The root identity, activation flag, nonce and
+owner sequence describe wallet state; scoped grants live in separate signer and
+policy accounts. Retired authority storage is reserved and must be zero.
+Expiry is not inferred by this decoder because it has no on-chain clock.
+
+The decoder does not fetch accounts, check program ownership, derive a vault,
+validate prepared-key mathematics or prove deployment identity. Verify the RPC
+cluster and account owner before decoding and validate the expected policy before
+requesting approval.
+
+## getPasskeyWalletVaultSeeds(walletAddress)
+
+Accepts `walletAddress: Uint8Array` and returns `readonly Uint8Array[]` containing
+the UTF-8 seed `vegakey-vault-v1` and a copied wallet address. It does not derive
+the PDA or return its bump. Derive under the actual deployed program ID using
+your transaction library.
+
+## Signing algorithm enum
+
+Import the runtime `PasskeyWalletAlgorithm` enum from `@vegakey/sdk/passkey-wallet`. Typed client options, signer configurations and decoded state use this enum.
+
+See [SDK enums](/sdk-enums#signing-algorithms) for exact enum values and
+fixed display labels; [Post-quantum boundaries](/post-quantum#what-uses-which-algorithm)
+owns the algorithm/custody matrix.
+
+Omitting the client algorithm selects `.MlDsa44`. Use enum members in TypeScript configuration rather than raw string literals. Binary algorithm markers are 0 for ML-DSA-44, 1 for ES256, 2 for Falcon-512 and 3 for Winternitz. Marker 3 is only valid for additional signer records. Root initialization and native credential helpers reject it. See [Winternitz delegates](/signature-verification#winternitz-delegates) for rotation and durable browser signing.
+
+This factory selects ES256 while keeping deployment inputs, keys and assertion callbacks with the host. Supply the compressed 33-byte public key and matching native `requestAssertion` callback. Creating the client does not initialize or activate the wallet.
+
+```ts
+import { PasskeyWalletAlgorithm } from "@vegakey/sdk/passkey-wallet";
+import {
+	createPasskeyWalletClient,
+	type PasskeyWalletClientOptions,
+} from "@vegakey/sdk/passkey-wallet/client";
+
+export function createEs256Wallet(
+	options: Extract<PasskeyWalletClientOptions, { requestAssertion: unknown }>,
+): ReturnType<typeof createPasskeyWalletClient> {
+	return createPasskeyWalletClient({
+		...options,
+		algorithm: PasskeyWalletAlgorithm.Es256,
+	});
+}
+```
+
+Native permission-policy `mode` and `kind` discriminants remain string unions. `PermissionTokenProgram` remains `"spl-token" | "token-2022"`; `VegakeyTokenProgram` belongs to the widget's display contract.
+
+## getPasskeyWalletAccountSize
+
+```ts
+getPasskeyWalletAccountSize(algorithm?: PasskeyWalletAlgorithm): number
+```
+
+Returns 1,440 bytes for Falcon, 466 for a Winternitz signer record and 20,928 for ML-DSA/ES256. Omitting `algorithm` selects ML-DSA. Unsupported algorithm values reject. Winternitz is a delegate signer format; its size does not enable root initialization.
+
+## getPasskeyWalletPublicKeySize
+
+```ts
+getPasskeyWalletPublicKeySize(algorithm?: PasskeyWalletAlgorithm): number
+```
+
+Returns 897 bytes for Falcon, 41 for Winternitz, 1,312 for ML-DSA and 33 for ES256. Omitting `algorithm` selects ML-DSA. Unsupported algorithm values reject. Winternitz is a delegate signer format; its size does not enable root initialization.
+
+<a id="falcon-512-helpers" />
+
+Falcon state contains a 1,024-byte opaque prepared key and immutable SHA-256 raw-key identity.
+Use [Falcon initialization](/onchain/inline-builders#createpasskeywalletinlinefalcon512initializeinstruction)
+and [authorization](/onchain/challenge#encodepasskeywalletfalcon512authorization).

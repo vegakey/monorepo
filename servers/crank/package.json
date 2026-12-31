@@ -1,0 +1,27 @@
+{
+	"name": "@vegakey/crank",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"worker": "just crank-worker",
+		"schedule": "just crank-schedule",
+		"once": "just crank-once",
+		"pause": "just crank-pause",
+		"typecheck": "just crank-typecheck",
+		"test": "just crank-test",
+		"test:temporal": "just crank-test-temporal"
+	},
+	"dependencies": {
+		"@solana/web3.js": "^3.2.1",
+		"@temporalio/client": "1.27.0",
+		"@temporalio/worker": "1.27.0",
+		"@temporalio/workflow": "1.27.0",
+		"@vegakey/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.10",
+		"typescript": "^5.8.3"
+	}
+}

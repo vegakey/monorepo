@@ -1,0 +1,27 @@
+name: vegakey-accounts
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vegakey}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vegakey-local-only}
+      POSTGRES_USER: ${POSTGRES_USER:-vegakey}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - vegakey-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    stop_grace_period: 20s
+
+volumes:
+  vegakey-postgres-data:

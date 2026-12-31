@@ -1,0 +1,156 @@
+---
+title: SDK enums
+description: Import account permissions, grant fields, token programs and signing algorithms with their required value types.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use these enums for identity disclosure, grant review and signing. The widget
+supplies labels; pass enum members and typed values.
+
+| Import | Exports |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@vegakey/widget` | `VegakeyAccountPermission`, `VegakeyGrantField`, `VegakeyTokenProgram`, `type VegakeyGrantDetail` and `type VegakeyGrantTokenAmount` |
+| `@vegakey/sdk/passkey-wallet` | `PasskeyWalletAlgorithm` |
+
+## Account permissions
+
+Pass `readonly VegakeyAccountPermission[]` as `requestedPermissions` on
+`VegakeyAccountSurface`. Request only the account information your application needs.
+The initial sign-in screen shows every requested identity field before authentication.
+These rows are display information and do not require a separate identity approval.
+
+| Member | Serialized value | Display label | Purpose |
+| ---------------------------------------- | ------------------ | -------------- | ------------------------ |
+| `VegakeyAccountPermission.UserId` | `"user-id"` | User ID | Identify your account |
+| `VegakeyAccountPermission.Email` | `"email"` | Email address | Read your email |
+| `VegakeyAccountPermission.Name` | `"name"` | Name | Read your account name |
+| `VegakeyAccountPermission.WalletAddress` | `"wallet-address"` | Wallet address | View your wallet address |
+
+Request a [wallet policy](/permissions#wallet-permissions) for asset access.
+
+## Grant fields
+
+Pass `readonly VegakeyGrantDetail[]` as `grantDetails`. Every row contains exactly
+`field` and `value`. `VegakeyGrantDetail` selects the value type from its field.
+
+| Member | Serialized value | Display label | Value type |
+| ------------------------------------- | ---------------------- | ------------------ | ------------------------------------------------------ |
+| `VegakeyGrantField.CanSend` | `"can-send"` | Can send | `string` |
+| `VegakeyGrantField.SpendingLimit` | `"spending-limit"` | Spending limit | Unsigned u64 `bigint` in lamports |
+| `VegakeyGrantField.PaymentCount` | `"payment-count"` | Number of payments | `string` |
+| `VegakeyGrantField.Recipient` | `"recipient"` | Recipient | `string` |
+| `VegakeyGrantField.TokenMint` | `"token-mint"` | Token mint | `PublicKey` from `@solana/web3.js` |
+| `VegakeyGrantField.TokenProgram` | `"token-program"` | Token program | `VegakeyTokenProgram` |
+| `VegakeyGrantField.Tokens` | `"tokens"` | Tokens | `string` |
+| `VegakeyGrantField.TokenAmounts` | `"token-amounts"` | Token amounts | `VegakeyGrantTokenAmount` |
+| `VegakeyGrantField.Program` | `"program"` | Program | `string` |
+| `VegakeyGrantField.InstructionPrefix` | `"instruction-prefix"` | Instruction prefix | `string` |
+| `VegakeyGrantField.Execution` | `"execution"` | Execution | `string` |
+| `VegakeyGrantField.Signing` | `"signing"` | Signing | `PasskeyWalletAlgorithm` |
+| `VegakeyGrantField.Transactions` | `"transactions"` | Transactions | Unsigned u64 `bigint` count; `0n` means no count limit |
+| `VegakeyGrantField.Instructions` | `"instructions"` | Instructions | `string` |
+| `VegakeyGrantField.Expires` | `"expires"` | Expires | Unsigned u64 `bigint` Unix nanoseconds |
+| `VegakeyGrantField.Authority` | `"authority"` | Authority | `string` |
+
+### Amounts and mint metadata
+
+`SpendingLimit` formats lamports as SOL. Zero is a zero amount, not unlimited.
+Numeric fields reject numbers, formatted strings, `null` and omitted values.
+
+`TokenAmounts` requires `VegakeyGrantTokenAmount`, exported from `@vegakey/widget`: `{ amount: bigint; mint: PublicKey; decimals: number; symbol?: string }`. Its `amount` is raw unsigned u64 base units, its `mint` is a web3.js `PublicKey` and `decimals` must be an integer from 0 through 255. The optional symbol must be trimmed, contain 1–32 characters and have no ASCII control characters.
+
+Use `sol`, `lamports` and `tokenUnits` to convert amounts exactly.
+
+Read decimals and optional symbol from verified metadata for the exact mint,
+program and network. The widget does not fetch metadata or infer decimals from
+symbols. It renders exact decimal values and keeps approved amounts in raw units.
+`TokenMint` uses a web3.js v3 `PublicKey`; `Recipient` and `Program` use strings.
+
+String fields describe the approved request; they are not policy constraints.
+In particular, the `Instructions` review field does not add an instruction limit
+to wallet policies.
+
+### Expiry and transaction count
+
+`Expires` requires an unsigned u64 `bigint` Unix timestamp in nanoseconds. Expiry and transaction count must each fit `0n` through `18_446_744_073_709_551_615n`. For a native policy, derive the review value directly as `policy.validUntil * 1_000_000_000n` because native policy expiry uses Unix seconds. `signInExpiresAt` and provider session timestamps remain Unix milliseconds.
+
+`Transactions` requires an unsigned u64 `bigint` count: `10n` means up to 10 transactions and `0n` means no count limit. The widget formats the date and count text; preformatted strings and numbers are rejected for these fields.
+
+## Amount and time helpers
+
+Import these helpers from `@vegakey/sdk/passkey-wallet`. They return raw policy
+values; grant review expiry still needs the [nanosecond conversion](#expiry-and-transaction-count).
+
+| Helper | Accepted input | Result |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- |
+| `rawAmount(value)`, `lamports(value)` | Nonnegative integer `number`, decimal integer `string` or `bigint` | Unsigned u64 base units as `bigint` |
+| `sol(value)` | Decimal `number`, plain decimal `string` or integer `bigint` in SOL | Exact u64 lamports as `bigint` |
+| `tokenUnits(value, decimals)` | Decimal amount and verified mint decimals from 0 through 255 | Exact u64 token base units as `bigint` |
+| `unixTime(value)` | `Date`, ISO timestamp with an explicit timezone or integer Unix seconds | Nonnegative i64 Unix seconds as `bigint` |
+| `seconds(value)`, `minutes(value)`, `hours(value)`, `days(value)` | Nonnegative integer `number`, decimal integer `string` or `bigint` | Duration in i64 seconds as `bigint` |
+| `expiresIn(duration, from?)` | Integer duration seconds and optional Unix seconds | Expiry in i64 Unix seconds; omitted `from` uses `now()` |
+| `now()` | No arguments | Current local-clock Unix seconds as `bigint` |
+
+Integer number inputs must be safe integers. Decimal amount numbers must be
+finite, nonnegative and have a safe integer part; use plain decimal strings to
+preserve amounts exactly. Conversion rejects fractional base units and u64
+overflow without rounding. `unixTime` floors fractional Date/ISO seconds;
+integer timestamps already mean seconds, so pass a `Date` rather than `Date.now()`.
+Time and duration results cannot exceed `9_223_372_036_854_775_807n`.
+Use observed finalized chain time explicitly as `from` for native policy expiry.
+
+### Display amounts
+
+`formatSol(value)` and `formatTokenUnits(value, decimals)` return exact decimal
+strings without grouping, suffixes or trailing fractional zeros. They accept
+nonnegative u64 base units as bigint, decimal integer string or safe integer;
+read token decimals from the mint. For example, `formatSol(1n)` returns
+`"0.000000001"` and `formatTokenUnits(1_234_000n, 6)` returns `"1.234"`.
+
+## Token programs
+
+Use these members with `VegakeyGrantField.TokenProgram`.
+
+| Member | Serialized value | Display label |
+| ------------------------------- | ---------------- | ------------- |
+| `VegakeyTokenProgram.Tokenkeg` | `"spl-token"` | SPL Token |
+| `VegakeyTokenProgram.Token2022` | `"token-2022"` | Token-2022 |
+
+The native policy builders use the separate `PermissionTokenProgram` string union
+`"spl-token" | "token-2022"`. Selecting a token-program label does not select mints
+or grant token authority. Use explicit mint rules in the [policy builder](/program-permissions#build-a-scoped-policy).
+
+## Signing algorithms
+
+Use `PasskeyWalletAlgorithm` in typed wallet options, signer configuration and
+`VegakeyGrantField.Signing` rows.
+
+| Member | Serialized value | Display label |
+| ----------------------------------- | ---------------- | ------------- |
+| `PasskeyWalletAlgorithm.MlDsa44` | `"ml-dsa-44"` | ML-DSA-44 |
+| `PasskeyWalletAlgorithm.Es256` | `"es256"` | ES256 |
+| `PasskeyWalletAlgorithm.Falcon512` | `"falcon-512"` | Falcon-512 |
+| `PasskeyWalletAlgorithm.Winternitz` | `"winternitz"` | Winternitz |
+
+The low-level wallet client defaults to `.MlDsa44`. The browser wallet-session
+client and CLI use ES256 delegates. Winternitz is delegate-only and cannot be a
+wallet-root algorithm. A signing label does not change the wallet's
+root or turn a software key into a browser passkey. See [algorithm support](/post-quantum)
+and the [typed client example](/onchain/types#signing-algorithm-enum).
+
+## Native authority grants
+
+Native runtime authorities are implemented separately from
+`PasskeyWalletAlgorithm`. The scoped marker `4` identifies a wallet address or
+program PDA; `VegakeyGrantField.Signing` continues to describe cryptographic
+delegate algorithms only. Local source includes native enrollment and execution
+builders, but a compatible program deployment is required. See [native grant support](/onchain/native-authorities#native-wallet-and-program-authorities).
+
+## Configure a review
+
+Use the [React review example](/react-reference#permission-and-grant-request-types)
+for `VegakeyAccountSurface`. For the [popup client](/typescript-sdk), pass the
+policy to `authorize({ policy })`; the popup derives its rows from canonical bytes.
+
+Enums serialize to the strings shown above. JSON cannot encode `bigint`; use the
+SDK policy transports instead of serializing widget props as a wallet grant.

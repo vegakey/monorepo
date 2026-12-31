@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" /><meta
+		name="viewport"
+		content="width=device-width, initial-scale=1"
+	/><title>Native wallet session</title>
+	<main data-vegakey-design-system>
+		<h1>Native wallet session</h1>
+		<p>
+			Sign in at the configured account service first. Wallet access requires separate review and
+			activation.
+		</p>
+		<p role="status" id="status">Connecting</p>
+		<button disabled id="authorize">Review wallet access</button
+		><button disabled id="activate">Activate approved access</button
+		><label>Recipient <input id="recipient" /></label
+		><label>Lamports <input id="amount" value="1" inputmode="numeric" /></label
+		><button disabled id="send">Send SOL</button
+		><button disabled id="recover">Reload authority and recover operation</button
+		><button disabled id="disconnect">Disconnect locally</button>
+	</main>
+	<script type="module" src="/main.ts"></script>
+</html>

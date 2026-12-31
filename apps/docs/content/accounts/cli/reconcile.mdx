@@ -1,0 +1,50 @@
+---
+title: reconcile
+sidebarToc: false
+description: Resolve the exact journaled signature without resending a transaction.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Read finalized history for the retained transaction. Reconciliation never broadcasts. Run it after activation, transfer or execution and after an uncertain RPC response.
+
+## Usage
+
+Set `RPC_URL` to the grant deployment's trusted RPC and replace the payer path with your private fee-payer file. See [shell setup](/cli-overview#shared-flags).
+
+```sh
+vega reconcile --agent claude --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+```
+
+## Options
+
+Requires a key selector (`--agent <id>` or `--key <path>`), `--rpc <url>` and a private mode-600 `--payer <path>`. Optional `--origin` defaults to the first immutable wallet origin. See [shared flags and parser rules](/cli-overview#shared-flags).
+
+Reconcile has no additional flags. It validates the local key, payer, binding, origin and RPC genesis without requiring a live grant snapshot. It remains available after revocation or policy closure.
+
+## Output and recovery
+
+| Status      | Meaning and local effect                                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`   | Not finalized, or absent before finalized block-height expiry. Keep the journal and block mutations.                                    |
+| `confirmed` | Finalized with no transaction error. Save `lastResult` and remove the journal.                                                          |
+| `failed`    | Finalized error, or still absent in another history read after finalized block-height expiry. Save `lastResult` and remove the journal. |
+| `none`      | No journal. Return saved `lastResult` or `null`.                                                                                        |
+
+A terminal result with a journal looks like:
+
+```json
+{ "status": "confirmed", "signature": "TRANSACTION_SIGNATURE" }
+```
+
+The next call without a journal returns:
+
+```json
+{
+	"status": "none",
+	"lastResult": { "signature": "TRANSACTION_SIGNATURE", "outcome": "confirmed" }
+}
+```
+
+Despite its name, `confirmed` requires finalized commitment. A merely confirmed chain status remains `pending`. Expiry uses `failed`, not a separate `expired` result. RPC errors leave the journal intact.
+
+Keep reconciling the same signature while pending. A terminal failure requires an explicit new command if the action is still wanted and allowed. Keep the key and state file together. Never delete a journal to unblock a spend. See [recovery](/cli-wallet#recovery) for crash locks and storage.

@@ -1,0 +1,139 @@
+---
+title: TypeScript SDK
+description: Connect a browser wallet, request approval and activate its delegate.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `@vegakey/sdk/wallet-session` to connect a browser application to a
+program wallet. The account popup asks the wallet's main passkey to approve a
+browser-held delegate. For Swift, use [Connect an iOS wallet](/ios-sdk#configure-the-client).
+
+<a id="install-compatible-artifacts" />
+
+See [installation](/installation#typescript) to add the packages with Bun.
+
+For a complete local setup through a finalized payment, follow
+[your first wallet transaction](/first-transaction). The
+[React and Next.js guide](/react-and-nextjs) walks through the existing framework starters.
+
+<a id="start-a-browser-connection" />
+## Configure the client
+
+Create one client after browser mount for a stable account/grant `scope`.
+Supply trusted `rpcUrl`, `genesisHash` and `programAddress` pins.
+`accountOrigin` is the account portal; `origin` must be allowed by the wallet's
+immutable approval policy, usually that same portal. Keep sponsor credentials
+on your backend and pass a [sponsor adapter](/fee-sponsorship).
+
+{/* docs-example: examples/typescript-start.ts */}
+
+```ts
+import {
+  createVegakeyWalletSessionClient,
+  type NativeWalletSessionOptions,
+} from "@vegakey/sdk/wallet-session";
+
+export function attachWalletConnect(
+  button: HTMLButtonElement,
+  deployment: Required<Pick<NativeWalletSessionOptions,
+    "accountOrigin" | "origin" | "rpcUrl" | "genesisHash" | "programAddress">>,
+  sponsor: NonNullable<NativeWalletSessionOptions["sponsor"]>,
+  onApproved: () => void,
+  onError: (error: unknown) => void,
+): ReturnType<typeof createVegakeyWalletSessionClient> {
+  const wallet = createVegakeyWalletSessionClient({
+    ...deployment,
+    scope: "my-app-wallet",
+    name: "My app",
+    sponsor,
+  });
+  button.addEventListener("click", () => {
+    try {
+      // Call directly in the gesture so the popup can open synchronously.
+      void wallet.authorize().then(onApproved, onError);
+    } catch (error) {
+      onError(error);
+    }
+  });
+  return wallet;
+}
+```
+
+Call `authorize()` directly in the click handler so the popup opens synchronously.
+Catch both synchronous popup errors and promise rejection, as above. With no
+policy, the person chooses permissions in the popup.
+
+## Request specific permissions
+
+To prepare a finite SOL request, import the builders and use observed finalized
+chain time in Unix seconds:
+
+```ts
+import { nativeWalletPermissions, owners, sol } from "@vegakey/sdk/passkey-wallet";
+```
+
+{/* docs-example: examples/native-wallet.ts#finiteTransferPolicy */}
+
+```ts
+export function finiteTransferPolicy(recipient: string, chainTime: bigint) {
+	return nativeWalletPermissions.transfers({
+		validFrom: chainTime,
+		validUntil: chainTime + 3600n,
+		maxTransactions: 10n,
+		nativeSol: { total: sol("0.1") },
+		recipients: owners([recipient]),
+	});
+}
+```
+
+Prepare `const policy = finiteTransferPolicy(recipient, chainTime)` before the
+gesture, then replace `wallet.authorize()` above with `wallet.authorize({ policy })`. Refresh an expired request before asking for
+approval. Use `expectedAccountId` to restrict which account can approve.
+[Permissions](/permissions) covers token and program policies.
+
+<a id="restore-and-activate" />
+<a id="execute-under-the-grant" />
+## Activate and use the grant
+
+Approval leaves the delegate pending. Persist a business `operationId` before
+activation, then wait for its finalized outcome:
+
+```ts
+const activation = await wallet.operations.activate({ operationId: activationId });
+const outcome = await activation.wait();
+```
+
+<a id="retain-an-operation-across-reloads" />
+Only start another mutation after the previous outcome is known. Use `wallet.operations.transfer`
+for SOL, `wallet.transferToken` for checked token transfers or `wallet.operations.execute` for a
+permitted instruction batch. See [Manage sessions](/session-lifecycle) for restoration and recovery,
+and the [wallet session reference](/wallet-session-reference#public-methods) for inputs. Disconnect
+and close retain recovery state; revoke access through the portal.
+
+The repository starters in `examples/vanilla-wallet-session`,
+`examples/react-wallet-session` and `examples/next-wallet-session` include complete
+configuration and recovery handling.
+
+[Receive and fund](/fund-your-wallet) explains spending and fee accounts;
+[send payments](/send-payments) connects the SOL and checked-token APIs to a complete operation.
+
+<a id="choose-an-entrypoint" />
+## Other TypeScript APIs
+
+| Need                                                | Import                               | Reference                                           |
+| --------------------------------------------------- | ------------------------------------ | --------------------------------------------------- |
+| React wallet state and actions                      | `@vegakey/react/wallet-session`      | [React](/react-reference#native-wallet-bindings)    |
+| Address-bearing accounts from your trusted provider | `@vegakey/sdk/accounts`              | [Account provider](/sdk-reference)                  |
+| Hosted identity and message approvals               | `@vegakey/sdk/hosted`                | [Hosted SDK](/hosted-reference)                     |
+| Web account UI                                      | `@vegakey/widget`                    | [Account surface](/react-reference#account-surface) |
+| Portable policy, proof and instruction builders     | `@vegakey/sdk/passkey-wallet`        | [Program clients](/program-clients)                 |
+| Program RPC execution and recovery                  | `@vegakey/sdk/passkey-wallet/client` | [On-chain client](/onchain-reference)               |
+| PRF-protected software keys                         | `@vegakey/sdk/passkey-wallet/keys`   | [Grant keys](/passkey-grant-keys)                   |
+
+<a id="understand-which-key-signs" />
+<a id="browser-and-ios-boundaries" />
+Wallet sessions use a non-extractable Web Crypto P-256 delegate retained in IndexedDB, separate from
+the root passkey. They authorize approved wallet operations; they do not authenticate your backend.
+Browser popup, passkey and storage APIs require a browser runtime. For custody and storage
+requirements, see [wallet session storage](/wallet-session-reference#durable-storage), [PRF grant
+keys](/passkey-grant-keys) or [iOS](/ios-sdk).

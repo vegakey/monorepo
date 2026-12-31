@@ -1,0 +1,51 @@
+---
+title: Passkey reference
+description: Run native registration, authentication and enrolled wallet approvals.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `VegaPasskeyClient` for custom Apple ceremonies. Prefer [the account client](/ios/account) when using the account service. Run on `MainActor`; one ceremony runs at a time. Cancellation cancels the Apple prompt, but the provider stays busy until its terminal callback drains.
+
+Local checks preserve and validate response binding; they do not verify signatures. Your verifier checks signatures, ownership, freshness and policy. Transport and transaction preparation/submission remain with your host.
+
+## init
+
+```swift
+@MainActor init(relyingPartyID: String, expectedOrigin: String,
+    provider: any VegaPasskeyProvider) throws
+```
+
+Pin trusted RP/origin values. The RP is lowercase; the HTTPS origin host must equal the RP or be its subdomain, without path, port, credentials, query or fragment. Supply `ApplePasskeyProvider(presentationAnchor: { window })` and configure [Associated Domains and AASA](/ios-sdk#configure-apple-passkeys).
+
+## register
+
+```swift
+@MainActor func register(_ options: VegaRegistrationOptions) async throws -> VegaRegistration
+```
+
+Use server-issued options: RP, challenge, reserved `userID` (1–64 bytes), nonempty user name and optional display name. Returns credential ID, attestation and exact client-data bytes for verification. Checks RP, credential bounds, attestation, exclusions, type, challenge and origin.
+
+Baseline Apple registration requests ES256 with required user verification and rejects nonempty exclusion lists. Registration alone does not establish an account session.
+
+## authenticate
+
+```swift
+@MainActor func authenticate(_ options: VegaAuthenticationOptions) async throws -> VegaAssertion
+```
+
+Options carry RP, service challenge and `allowedCredentialIDs`. An empty list permits account discovery; spending must pin the enrolled credential. Returns credential ID, authenticator data, client data and signature. Checks RP hash, UP/UV, credential membership, `webauthn.get`, exact challenge/origin and cross-origin constraints.
+
+## approveWalletChallenge
+
+<a id="approve-wallet-challenge" />
+
+```swift
+@MainActor func approveWalletChallenge(_ challenge: Data,
+    credentialID: Data) async throws -> VegaAssertion
+```
+
+Accepts the exact **32-byte Vega authorization digest**, never a serialized Solana transaction, and the nonempty enrolled credential ID. Pins that credential and returns an Apple ES256 assertion; `.walletAssertion` preserves its signed bytes.
+
+The host binds the prepared digest to deployment, wallet, action, nonce, expiry and current login generation before prompting/submission. This method does not prepare, submit or reconcile the operation.
+
+Source: `ios/Sources/Vegakey/VegaPasskeyClient.swift` and `PasskeyOptions.swift`.

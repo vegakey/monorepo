@@ -1,0 +1,84 @@
+---
+title: Custom host reference
+description: Supply authoritative native state, typed actions and trusted review configuration.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use a custom host for services beyond the default account adapter: payments, arbitrary approvals, onchain grants, portal, agents or additional authentication. A screen/model does not implement its backend.
+
+## Host protocol
+
+<a id="host" />
+
+```swift
+@MainActor public protocol VegaAccountModalHost: AnyObject {
+    func getState() -> VegaAccountSnapshot
+    func getPresentation() -> VegaNativeSnapshot
+    func handle(_ action: VegaAccountAction) async throws -> VegaAccountActionResult
+}
+```
+
+Snapshots contain public metadata/opaque handles; keep private keys, PRF output, bearer tokens, passwords, verification codes, OAuth codes and signed OAuth queries out. Passwords/codes are transient command inputs. Use designated string fields for money and large policy integers.
+
+Advertise only implemented capabilities and auth/portal/agent `supportedActions`; authorize every command independently.
+
+## getState
+
+<a id="get-state" />
+
+```swift
+@MainActor func getState() -> VegaAccountSnapshot
+```
+
+Returns public account status, optional modal session, pending operations, restoration state and error. A real `VegaModalSession` has ID, account and epoch-millisecond expiry. Keep consistent with the full presentation. `VegaAccountStore` returns `session: nil`, mapping cookie identity/expiry into `getPresentation()` instead; cookie identity does not establish onchain authority.
+
+## getPresentation
+
+<a id="get-presentation" />
+
+```swift
+@MainActor func getPresentation() -> VegaNativeSnapshot
+```
+
+The authoritative snapshot carries account, per-login `contextId`, identity, auth/portal/agent state, wallet, retained transaction, permissions, completion and capabilities. The default protocol implementation is account-only; rich flows supply typed native models.
+
+Publish updated state **before `handle` returns or throws**. Returning `.presentation(snapshot)` alone does not replace the presenter's subsequent read. Change `contextId` on logout, account replacement and same-account relogin; reject work from a retired generation.
+
+## handle
+
+```swift
+@MainActor func handle(_ action: VegaAccountAction) async throws
+    -> VegaAccountActionResult
+```
+
+Receives typed commands such as `.signIn`, `.signOut`, `.approveRequest(request)` and `.native(action)`. `.none` does not establish success.
+
+Bind approvals to the exact reviewed request ID/payload, identity, wallet, deployment, authority, expiry and current login generation before prompting and committing. Honor cancellation across awaits; it cannot undo accepted mutations. Retain/reconcile operation IDs rather than automatically retrying uncertain submissions. Publish authoritative state even on failure.
+
+## Observe external changes
+
+<a id="observe" />
+
+```swift
+@MainActor public protocol VegaAccountModalObservingHost: VegaAccountModalHost {
+    func subscribePresentation(_ listener: @escaping @MainActor () -> Void)
+        -> @MainActor () -> Void
+    func preservesAction(_ action: VegaAccountAction,
+        from: VegaNativeSnapshot, to: VegaNativeSnapshot) -> Bool
+}
+```
+
+Otherwise call `presenter.refresh()` after external changes. Return `true` from `preservesAction` only for an ownership transition caused by that executing command; the default is `false`. Retire the presenter for each new login lifetime.
+
+## Configuration
+
+```swift
+init(mode: Mode = .signIn, appearance: Appearance = .light,
+    actions: [Action] = [])
+```
+
+Modes: `.signIn`, `.agentAccess`, `.account`, `.paymentRequest`. Appearance: `.light` or `.dark`. Set `actions` only for implemented callbacks (`approveSignIn`, `approvePayment`, `verifyPasskey`, `deposit`).
+
+Optional `approvalReview`, `initialScreen`, `nativePaymentRequest` and display-only `sendRecipient` supply trusted presentation inputs. Build reviews from an immutable validated preparation; bind recipient constraints to the actual transfer. `requestedPermissions`, `grantDetails` and `signInRequestKind` describe review, not authority. Replace changed requests through `presenter.refresh(configuration:)`; changed reviews cancel work.
+
+Source: `VegaAccountModels.swift`, `VegaAccountStore.swift` and `VegaAccountPresenter.swift` in `ios/Sources/VegakeyUI`.

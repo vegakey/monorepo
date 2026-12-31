@@ -1,0 +1,26 @@
+{
+	"name": "@vegakey/runtime-config",
+	"version": "0.0.0",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": "./src/index.ts",
+		"./node": "./src/index.ts"
+	},
+	"scripts": {
+		"build": "just runtime-config-build",
+		"check": "just runtime-config-check",
+		"test": "just runtime-config-test",
+		"typecheck": "just runtime-config-typecheck"
+	},
+	"dependencies": {
+		"effect": "^3.16.12",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"typescript": "^5.8.3",
+		"vitest": "^3.2.4"
+	}
+}

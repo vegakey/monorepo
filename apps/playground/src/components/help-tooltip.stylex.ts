@@ -1,0 +1,36 @@
+import * as stylex from "@stylexjs/stylex";
+
+export const helpTooltipStyles = stylex.create({
+	row: { display: "flex", alignItems: "center", minHeight: 24, gap: 0 },
+	info: {
+		width: 48,
+		minWidth: 48,
+		height: 48,
+		marginBlock: -12,
+		marginInlineStart: -12,
+		marginInlineEnd: -4,
+		paddingInline: 0,
+		paddingBlock: 0,
+		color: "var(--portal-muted)",
+		borderRadius: "var(--vegakey-radius-sm)",
+		backgroundColor: "transparent",
+		":hover": { backgroundColor: "transparent", color: "var(--portal-text)" },
+		":active:not(:disabled)": { transform: "none" },
+		":focus-visible": { outlineColor: "var(--portal-text)", outlineOffset: -10 },
+	},
+	icon: { display: "block", flexShrink: 0 },
+	tooltip: {
+		width: 208,
+		paddingBlock: "var(--vegakey-space-1)",
+		paddingInline: "var(--vegakey-space-2)",
+		backgroundColor: "var(--vegakey-text)",
+		color: "var(--vegakey-bg)",
+		borderWidth: 0,
+		borderRadius: "var(--vegakey-radius-sm)",
+		boxShadow: "none",
+		fontSize: 12,
+		lineHeight: "16px",
+		outline: "none",
+	},
+	copy: { display: "grid", gap: 8, margin: 0 },
+});

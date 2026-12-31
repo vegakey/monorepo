@@ -1,0 +1,14 @@
+# Dockerfile-specific allowlist keeps all keys and unrelated repository files out
+# of the build context, including generated target/deploy/*-keypair.json files.
+**
+!justfile
+!programs/vega/Cargo.toml
+!programs/vega/Cargo.lock
+!programs/vega/src/**
+!programs/vega/target/deploy/vegakey_passkey_wallet.so
+!infra/development/docker/Surfpool.Dockerfile
+!infra/development/surfpool/runtime.ts
+!infra/development/surfpool/gateway.ts
+!infra/development/surfpool/kora.ts
+!infra/development/surfpool/kora-policy.ts
+!infra/development/surfpool/usdc.ts

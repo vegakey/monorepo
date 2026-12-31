@@ -1,0 +1,5 @@
+module VegakeyNative {
+    header "vega_native.h"
+    link "iconv"
+    export *
+}

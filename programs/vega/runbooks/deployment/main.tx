@@ -1,0 +1,11 @@
+addon "svm" {
+    rpc_api_url = input.rpc_api_url
+    network_id = input.network_id
+}
+
+action "deploy_vegakey_passkey_wallet" "svm::deploy_program" {
+    description = "Deploy the passkey wallet to the local Surfnet"
+    program = svm::get_program_from_native_project("vegakey_passkey_wallet")
+    authority = signer.authority
+    payer = signer.payer
+}

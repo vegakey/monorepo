@@ -1,0 +1,69 @@
+---
+title: On-chain SDK reference
+description: Grouped wallet client, permission and wire API references.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="start-with-owner-approvals-and-scoped-grants" />
+<a id="additional-signer-wire-contract" />
+<a id="signing-algorithm-enum" />
+<a id="scoped-permission-apis" />
+<a id="native-solana-authorities" />
+<a id="planned-wallet-and-program-authorities" />
+<a id="native-wallet-and-program-authorities" />
+<a id="portable-values-and-types" />
+<a id="constants" />
+<a id="shared-interfaces" />
+<a id="falcon-512-helpers" />
+<a id="inline-v1-builders" />
+<a id="inline-builders" />
+<a id="execution-builders" />
+<a id="decodepasskeywalletstatedata" />
+<a id="getpasskeywalletvaultseedswalletaddress" />
+<a id="encodepasskeywalletmultiorigininitializationinput" />
+<a id="encodepasskeywalletactivationactioninput-createpasskeywalletactivateinstructioninput-and-createpasskeywalletactivationpolicycommitmentinput" />
+<a id="encodepasskeywalletcpiactioninput" />
+<a id="encodepasskeywalletchallengeinput" />
+<a id="createpasskeywalletchallengeinput" />
+<a id="encodepasskeywalletassertionmessageassertion" />
+<a id="encodepasskeywalletauthorizationinput-assertion-policy" />
+<a id="es256-assertion-helpers" />
+<a id="requestpasskeywalletassertioninput" />
+<a id="development-rpc-client" />
+<a id="createpasskeywalletclientoptions" />
+<a id="passkeywalletclient-properties-and-methods" />
+<a id="transport-cancellation-and-errors" />
+<a id="read-only-preflight" />
+<a id="durable-transaction-recovery" />
+<a id="one-time-approval-recovery" />
+<a id="low-level-ml-dsa-initialization-inactive" />
+<a id="software-signer-example" />
+<a id="authority-and-permissions" />
+<a id="portable-builders" />
+<a id="enrollment-functions" />
+<a id="action-and-assertion-encoding" />
+<a id="rpc-client" />
+<a id="examples" />
+
+Use `@vegakey/sdk/passkey-wallet` for portable policies, codecs and instructions.
+Use `@vegakey/sdk/passkey-wallet/client` for the async web3.js v3 RPC client.
+These are supplied workspace artifacts requiring a compatible configured deployment.
+
+Start with [owner approvals and grants](/owner-approvals-and-grants) for the task flow.
+Generated TypeScript/Rust wire clients and operation-specific account order are
+covered in [program clients](/program-clients).
+
+| Reference | Contents |
+| --- | --- |
+| [Create a client](/onchain/create-client) | Deployment, root, fee payer and submission hooks |
+| [Wallet methods](/onchain/client-methods) | Initialization, activation, reads, SOL and preflight |
+| [Execution and grants](/onchain/execution-and-grants) | Owner/grant execution, discovery, revocation and cleanup |
+| [Policy builders](/onchain/permissions) | Transfer/program/full-execution policies, selectors and hashing |
+| [Signature signers](/onchain/additional-signers) | Enrollment, possession, records and retirement |
+| [Native authorities](/onchain/native-authorities) | Wallet signers, program PDAs and native builders |
+| [Inline builders](/onchain/inline-builders) | Initialization, activation, execution and closure |
+| [Actions and assertions](/onchain/challenge) | Action bytes, challenge, WebAuthn and signature adapters |
+| [Values and state](/onchain/types) | Constants, public types, decoders and seeds |
+| [Transactions and recovery](/onchain/transaction-recovery) | Durable intents, transport, finality and reconciliation |
+| [One-time approval recovery](/onchain/approval-recovery) | Winternitz storage and exact retries |
+| [Lifecycle example](/onchain/lifecycle-example) | Initialize, activate, grant and execute |

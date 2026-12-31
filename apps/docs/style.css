@@ -1,0 +1,122 @@
+@import "@vegakey/design-system/styles.css";
+
+/* Map Holocron's public theme tokens to the shared Vegakey foundations. */
+:root {
+	--background: var(--vegakey-bg);
+	--foreground: var(--vegakey-text);
+	--card: var(--vegakey-card);
+	--card-foreground: var(--vegakey-text);
+	--popover: var(--vegakey-menu);
+	--popover-foreground: var(--vegakey-text);
+	--primary: var(--vegakey-primary);
+	--primary-foreground: var(--vegakey-primary-text);
+	--muted: var(--vegakey-sidebar-selected);
+	--muted-foreground: var(--vegakey-muted);
+	--accent: var(--vegakey-sidebar-selected);
+	--accent-foreground: var(--vegakey-text);
+	--border: var(--vegakey-border-subtle-on-light);
+	--border-subtle: var(--border);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--primary);
+	--sidebar-accent: var(--accent);
+	--font-sans: Allo, Inter, ui-sans-serif, system-ui, sans-serif;
+	--font-code: var(--font-sans);
+	--type-body-size: 16px;
+	--weight-prose: 400;
+	--weight-heading: 500;
+	--radius: var(--vegakey-radius-sm);
+	--sidebar-link-radius: var(--vegakey-radius-sm);
+	--sidebar-row-padding-x: var(--vegakey-space-1);
+	--sidebar-row-padding-y: var(--vegakey-space-half);
+	--sidebar-row-gap: var(--vegakey-space-half);
+	--prose-gap: var(--vegakey-space-3);
+	--section-gap: var(--vegakey-space-6);
+	--list-gap: var(--vegakey-space-1);
+	--code-block-background: var(--muted);
+	--code-block-radius: var(--vegakey-radius-sm);
+	--code-block-padding-x: var(--vegakey-space-2);
+	--code-block-padding-y: var(--vegakey-space-2);
+	--logo-height: 24px;
+}
+
+:root.dark {
+	--background: var(--vegakey-neutral-1000);
+	--foreground: var(--vegakey-neutral-0);
+	--card: var(--vegakey-neutral-800);
+	--card-foreground: var(--foreground);
+	--popover: var(--card);
+	--popover-foreground: var(--foreground);
+	--primary: var(--foreground);
+	--primary-foreground: var(--background);
+	--muted: var(--vegakey-neutral-800);
+	--muted-foreground: var(--vegakey-neutral-400);
+	--accent: var(--muted);
+	--accent-foreground: var(--foreground);
+	--border: var(--vegakey-border-subtle-on-dark);
+}
+
+/* Match the app header's height while staying inside the docs frame. */
+.slot-navbar > .mx-auto {
+	height: 56px;
+	padding-block: 0;
+	padding-inline: var(--vegakey-space-3);
+}
+
+@media (min-width: 1024px) {
+	.slot-navbar > .mx-auto {
+		padding-inline: 0;
+	}
+}
+
+.slot-navbar .slot-logo {
+	gap: var(--vegakey-space-1);
+	min-height: 40px;
+}
+
+/* Holocron sets the logo text's typography inline. */
+.slot-navbar .slot-logo > span {
+	font-family: var(--vegakey-font-family) !important;
+	font-size: 24px !important;
+	font-weight: 700 !important;
+	line-height: 28px;
+	letter-spacing: normal !important;
+}
+
+@media (max-width: 720px) {
+	.slot-navbar > .mx-auto {
+		padding-inline: var(--vegakey-space-2);
+	}
+}
+
+/* Let the content use the wider shell instead of Holocron's inline 720px cap. */
+.slot-page:not([data-compact]) {
+	--grid-content-width: minmax(
+		0,
+		calc(
+			var(--grid-max-width) - var(--grid-nav-width) - var(--grid-sidebar-width) - 2 *
+				var(--grid-gap)
+		)
+	) !important;
+}
+
+/* Keep full API names readable within the sidebar and page title. */
+.slot-sidebar-nav a,
+.editorial-h1 {
+	overflow-wrap: anywhere;
+}
+
+/* Empty compatibility anchors are flex items, so each adds a prose gap.
+   Cancel that gap while keeping the anchors at their scroll destinations. */
+.slot-main > a[id]:not([href]):empty {
+	margin-block-end: calc(-1 * var(--prose-gap));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+}

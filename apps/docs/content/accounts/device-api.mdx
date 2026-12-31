@@ -1,0 +1,64 @@
+---
+title: Device delivery API
+description: Request explicit grant review and receive a public wallet binding on the requesting device.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+These hosted HTTP endpoints deliver an explicitly reviewed public wallet grant
+to the requesting device. The requesting device retains its private key and is
+responsible for validating and durably saving the delivery.
+
+Each endpoint page has generated request and response panels. The account origin
+is `https://account.vegakey.org`. A compatible account and wallet service deployment
+is required. This reference does not establish hosted availability or
+public-network wallet support. Current native account wallet execution requires
+a compatible offline deployment.
+
+| Step                    | Endpoint                                      |
+| ----------------------- | --------------------------------------------- |
+| Request review          | [Start a device request](/api/device/start)   |
+| Wait for a public grant | [Poll a device request](/api/device/poll)     |
+| Confirm durable receipt | [Acknowledge a delivery](/api/device/ack)     |
+| Stop before approval    | [Cancel a device request](/api/device/cancel) |
+
+Start accepts `{ request: { version: 1, name, publicKey, policyBase64? } }`.
+The key is a compressed P-256 public key in canonical base64. An optional complete
+canonical V3 native policy pins the permissions for review. Keep the agent private key on
+the requesting device. Starting a request does not create a wallet or approve
+access.
+
+Show the returned public `userCode` or open `verificationUriComplete`. The person
+signs in and explicitly approves the exact grant with the wallet root. Keep
+`challengeId` and the private `deviceCode` for subsequent JSON requests. Send
+`credentials: "omit"`. Send JSON bodies up to 4096 bytes without unknown properties. These routes use
+no cookies or OAuth tokens; an optional `Origin` must be canonical HTTPS or HTTP
+loopback. They support uncredentialed CORS and `OPTIONS` preflight. The private
+device credential stays out of browser URLs and logs.
+
+Poll at the returned interval, initially five seconds. On HTTP 429, wait for
+`Retry-After` seconds and retain the longer interval. Unapproved codes expire
+after ten minutes. A committed approval can remain pending beyond that expiry;
+continue its exact challenge instead of starting a replacement.
+
+On `device_expired`, optional `error.stage` distinguishes expiry before approval
+(`awaiting`) from delivery expiry after approval (`committed`). After committed
+expiry, inspect Grants and recover or revoke the existing authority before
+requesting replacement access. Missing stage or another terminal delivery error
+does not establish that no grant exists. See
+[device delivery errors](/errors#device-approval-delivery).
+
+A confirmed poll returns `{ status: "confirmed", deliveryId, result }`. The result
+contains the public delegated key, signer record, complete policy and nested
+`wallet` binding, including `wallet.accountId`. Validate that binding against the
+original key, requested policy and trusted deployment. The delegated signer still
+needs a separate possession proof to activate before execution.
+
+Save the complete result and delivery receipt durably before acknowledging it.
+The server repeats the confirmed result until acknowledgement within its 24-hour
+delivery window. Retry a lost acknowledgement with the exact `deliveryId`.
+Acknowledgement clears the delivered result; later polls return
+`device_consumed`.
+
+Cancel works before approval commits. Once approval commits, an in-progress or
+confirmed request returns `device_approval_committed` with HTTP 409. Revoke the
+grant separately when access needs to end.

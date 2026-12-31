@@ -1,0 +1,172 @@
+---
+title: Actions, challenges and assertions
+description: Encode exact actions and challenges, obtain assertions and build signature proofs.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="es256-assertion-helpers" />
+
+Import portable helpers from `@vegakey/sdk/passkey-wallet`. Encode the action,
+create its challenge, obtain the selected credential's assertion, then encode the
+matching authorization. Preserve the original signed authenticator and JSON bytes.
+Shape validation does not verify a signature; verification occurs on chain.
+See [signature verification](/signature-verification) for replay and trust boundaries.
+
+<a id="encodepasskeywalletcpiactioninput" />
+
+## encodePasskeyWalletCpiAction
+
+Accepts `PasskeyWalletCpiAction` and returns `Uint8Array`. `targetProgram` is 32
+bytes, `accounts` has at most 16 unique account keys and `data` has 0–1,024 bytes.
+Each account supplies both boolean flags explicitly. Encoding preserves order.
+The on-chain action commits all keys, flags and data.
+
+This encoder checks shape, uniqueness and bounds. Execution separately enforces
+vault signer authority, outer writable privileges and the target's executable
+status. A raw encoded action is not approval.
+
+<a id="encodepasskeywalletchallengeinput" />
+
+## encodePasskeyWalletChallenge
+
+Accepts `PasskeyWalletAuthorization` and returns the preimage bytes, not a digest:
+
+```text
+"vegakey-passkey-wallet-v1" || programAddress[32] || walletAddress[32]
+|| domain[32] || nonce:u64 || expiry:i64 || kind:u8 || actionLength:u16 || action
+```
+
+The encoder validates the operation's action shape and bounds action bytes by
+kind: 4,096 for `18`; 1,619 for `16`, `17` and `42`; otherwise 1,587. It rejects
+self-targeting CPI or CPI containing wallet state where applicable. All inputs
+are copied synchronously.
+
+For revocation kinds `13`, `19` and `21`, the encoder substitutes
+`"vegakey-passkey-wallet-revocation-v1"` for the prefix above. Supply the decoded
+wallet's `ownerSequence` as `nonce` for those kinds. The high-level client selects
+it automatically. Other root kinds use `wallet.nonce`. The owner sequence is a
+little-endian u64 at bytes `368..376`; bytes `376..384` remain reserved. See the
+[upgrade and replay contract](/signature-verification#what-the-root-approves).
+
+<a id="createpasskeywalletchallengeinput" />
+
+## createPasskeyWalletChallenge
+
+Accepts the same `PasskeyWalletAuthorization` and returns
+`Promise<Uint8Array>` containing SHA-256 of the preimage, exactly 32 bytes. The
+WebAuthn client data represents this digest as 43 unpadded base64url characters.
+The domain is an application namespace and does not prove actual cluster identity.
+
+<a id="encodepasskeywalletassertionmessageassertion" />
+
+## encodePasskeyWalletAssertionMessage
+
+Accepts `{ authenticatorData: Uint8Array; clientDataJSON: Uint8Array }` and returns
+`Promise<Uint8Array>` containing `authenticatorData || SHA256(clientDataJSON)`.
+This is the exact WebAuthn message. ML-DSA signs it using empty FIPS 204 context; ES256 uses P-256 ECDSA and the secp256r1 precompile.
+It checks the 37-byte authenticator shape and 1–1,024-byte client JSON length.
+It does not validate the JSON challenge or origin and does not sign anything.
+
+<a id="encodepasskeywalletauthorizationinput-assertion-policy" />
+
+## encodePasskeyWalletAuthorization
+
+Accepts `PasskeyWalletAuthorization`, `PasskeyWalletAssertion` and
+`PasskeyWalletAssertionPolicy`. Returns `Promise<Uint8Array>` to include directly
+in an inline instruction:
+
+```text
+nonce:u64 || expiry:i64 || actionLength:u16 || action
+|| authenticatorLength:u16 || authenticatorData
+|| clientLength:u16 || clientDataJSON || signature[2420]
+```
+
+This function checks the expected challenge, exact origin, RP ID hash and UP/UV
+flags without reserializing signed JSON. Authenticator data must be exactly 37
+bytes. Accepted flags are `0x05`, `0x0d` and `0x1d`. Client JSON requires `type: "webauthn.get"`, the matching `challenge`, matching
+`origin` and optional `crossOrigin: false`. Additional signed browser fields are
+accepted after syntax validation. Duplicate known fields, `topOrigin`, escapes,
+malformed JSON and nesting deeper than eight containers reject. The 2,420-byte signature is checked for length here and verified on chain.
+Shape validation is not cryptographic verification.
+
+<a id="requestpasskeywalletassertioninput" />
+
+## requestPasskeyWalletAssertion
+
+Returns `Promise<PasskeyWalletAssertion>` by invoking `navigator.credentials.get`.
+This requires a secure browser context and an already enrolled credential. Select
+the algorithm from the stored credential. Compatibility with real-device ML-DSA
+authenticators is unverified.
+
+| Input field    | Type and default                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `algorithm`    | Optional `PasskeyWalletAlgorithm`, default `.MlDsa44`. Pass `.Es256` for an ES256 credential. Falcon/Winternitz browser assertions reject. |
+| `challenge`    | Required 32-byte `Uint8Array` from `createPasskeyWalletChallenge`                                                                          |
+| `rpId`         | Required `string` matching the credential and wallet policy                                                                                |
+| `credentialId` | Optional `Uint8Array`, 1–1,024 bytes. Sets one `allowCredentials` entry. Omitted leaves discovery to the browser.                          |
+| `timeout`      | Optional unsigned 32-bit integer in milliseconds, passed to WebAuthn. No SDK default.                                                      |
+| `signal`       | Optional `AbortSignal`, passed to the browser request                                                                                      |
+
+User verification is always `required`. When an ID was supplied, a different
+returned credential ID rejects. The helper enforces authenticator shape and the
+selected algorithm signature encoding. It does not register credentials or submit
+a transaction. For ES256 root operations, use the canonical secp256r1 precompile
+and Instructions sysvar builder. No algorithm fallback is performed.
+
+For an enrolled ES256 credential, select its algorithm explicitly:
+
+```ts
+import { PasskeyWalletAlgorithm, requestPasskeyWalletAssertion } from "@vegakey/sdk/passkey-wallet";
+
+function requestEs256Assertion(challenge: Uint8Array, rpId: string, credentialId: Uint8Array) {
+	return requestPasskeyWalletAssertion({
+		algorithm: PasskeyWalletAlgorithm.Es256,
+		challenge,
+		rpId,
+		credentialId,
+	});
+}
+```
+
+Here `challenge`, `rpId` and `credentialId` come from the reviewed action and
+stored credential. Use the [ES256 authorization encoder and precompile helpers](/onchain/challenge#encodepasskeywalletes256authorization); adding an algorithm label to an ML-DSA encoder does not convert it.
+
+## encodePasskeyWalletEs256Authorization
+
+```ts
+encodePasskeyWalletEs256Authorization(input: PasskeyWalletAuthorization, assertion: PasskeyWalletAssertion, policy: PasskeyWalletAssertionPolicy): Promise<Uint8Array>
+```
+
+Validates the challenge, RP ID hash, exact origin and UP/UV profile, preserving the original authenticator and client JSON bytes. Returns the encoded authorization with its DER signature normalized into compact 64-byte low-S `r || s`. The on-chain operation requires the immediately preceding canonical secp256r1 verification instruction and the Instructions sysvar last.
+
+## normalizePasskeyWalletEs256Signature
+
+```ts
+normalizePasskeyWalletEs256Signature(signature: Uint8Array): Uint8Array
+```
+
+Accepts a WebAuthn DER-encoded P-256 signature and returns 64-byte compact low-S `r || s`. Parsing is strict: malformed DER, invalid scalar lengths and out-of-range scalars reject. This conversion does not verify the signature; the canonical secp256r1 precompile performs verification.
+
+## createPasskeyWalletEs256VerifyInstruction
+
+```ts
+createPasskeyWalletEs256VerifyInstruction(input: { publicKey: Uint8Array; assertion: PasskeyWalletAssertion }): Promise<PasskeyWalletInstruction>
+```
+
+Accepts a compressed 33-byte P-256 public key and the original assertion. Returns the canonical secp256r1 precompile instruction with no accounts, a normalized 64-byte low-S signature and a 69-byte assertion message (`authenticatorData[37] || SHA256(clientDataJSON)[32]`). Place it immediately before the authorized wallet instruction; the program checks the exact layout, key, signature and message.
+
+## withPasskeyWalletEs256InstructionsSysvar
+
+```ts
+withPasskeyWalletEs256InstructionsSysvar(value: PasskeyWalletInstruction): PasskeyWalletInstruction
+```
+
+Returns a wallet instruction with the canonical readonly Instructions sysvar appended last, preserving its program, data and existing account privileges. Accepts supported inline authorization operation tags; unsupported tags and malformed authorization data reject. Place the matching secp256r1 verifier immediately before the resulting instruction.
+
+## encodePasskeyWalletFalcon512Authorization
+
+```ts
+encodePasskeyWalletFalcon512Authorization(input: PasskeyWalletAuthorization, assertion: PasskeyWalletAssertion, policy: PasskeyWalletAssertionPolicy): Promise<Uint8Array>
+```
+
+Uses the same authorization input and original signed assertion bytes as ML-DSA. Accepts a compressed Falcon-512 signature beginning with `0x39`; shorter signatures are zero-padded to 666 bytes and larger signatures reject without truncation. Returns the encoded authorization. The program verifies the actual signature before changing the nonce or executing an action. This export aliases `encodePasskeyWalletFalconAuthorization`.

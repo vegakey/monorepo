@@ -1,0 +1,47 @@
+---
+title: init
+sidebarToc: false
+description: Create a new local agent key and print its public request.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Create a new software P-256 key without opening a browser or contacting the account service. The command rejects an existing key file.
+
+## Usage
+
+```sh
+vega agent init --agent claude
+vega agent init --key ./automation.key.json --name "Automation"
+```
+
+## Options
+
+| Option          | Required or default                              | Description                                                                     |
+| --------------- | ------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `--agent <id>`  | Required unless `--key` is set                   | Supported agent ID selecting `~/.vegakey/agents/<id>.key.json`.                 |
+| `--key <path>`  | Default path above                               | Select an explicit key path. Relative paths resolve from the current directory. |
+| `--name <name>` | Agent display name, or `Agent` with only `--key` | Name saved in the new key and public request.                                   |
+
+See [shared flags and parser rules](/cli-overview#shared-flags) for key selector precedence and accepted argument forms.
+
+An explicit path's parent must exist. Default key directories are created automatically. Names need non-whitespace text, no ASCII control characters or DEL and at most 80 UTF-16 code units. Init accepts no account, RPC, payer or browser flags.
+
+## Output and next step
+
+The command prints only the public request:
+
+```json
+{
+	"version": 1,
+	"name": "Automation",
+	"publicKey": "BASE64_COMPRESSED_P256_PUBLIC_KEY"
+}
+```
+
+The private key file is created exclusively with mode `600`; keep it on the agent's device. This request grants no wallet authority. Reuse the new key with [login](/cli/login):
+
+```sh
+vega agent login --key ./automation.key.json
+```
+
+See [login and keys](/cli-login) for supported agent IDs and storage.

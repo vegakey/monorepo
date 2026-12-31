@@ -1,0 +1,141 @@
+---
+title: Signing reference
+description: Construct providers, retain credentials and create exact wallet proofs.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+`VegaSigningProvider` exposes `supportedAlgorithms` and `privateKeyProtection` (`software`, `secureEnclave`, `external`). Unsupported algorithms fail closed. Provider declarations describe custody; they are not remote attestation.
+
+| Algorithm | Purpose | Public key / wire signature bytes |
+| --- | --- | --- |
+| `.es256` | Root or delegate | 33 / 64 compact low-S |
+| `.mlDsa44` | Root or delegate | 1312 / 2420 |
+| `.falcon512` | Root or delegate | 897 / 666 padded |
+| `.winternitz` | Rotating delegate only | 41 / 890 |
+
+## PRF signer
+
+<a id="prf-init" />
+
+```swift
+@MainActor convenience init(client: VegaPasskeyClient,
+    credentialID: Data, keychainService: String) throws
+
+@MainActor init(client: VegaPasskeyClient, credentialID: Data,
+    store: any VegaSigningStore, storeIdentifier: String) throws
+```
+
+Pins an enrolled PRF-capable credential (1–1023 bytes). Use a distinct Keychain service for new PRF records. Custom `storeIdentifier` must be stable, nonempty and NUL-free. Preserve pinned passkey, RP, origin, service/store identifier, deployment scope and complete credential metadata across restarts.
+
+Each create/sign performs a fresh PRF ceremony; there is no unlocked cache or fallback. Default encrypted Keychain records are device-only and non-synchronizing; PRF unlock avoids a second Keychain user-presence prompt. `privateKeyProtection` is `.software`: secrets enter native/Swift/JavaScriptCore memory and complete zeroization is not guaranteed. Keep keys and PRF material out of requests, snapshots, logs and analytics. Records do not import/sync browser keys or provide device-loss recovery.
+
+## Secure Enclave signer
+
+<a id="hardware-init" />
+
+```swift
+convenience init(keychainService: String) throws
+convenience init(store: any VegaSigningStore) throws
+```
+
+Supports `.es256` only with `.secureEnclave` protection; `isAvailable` reports capability, not authorization. Private keys stay in hardware; records contain device-bound opaque representations. Configure `NSFaceIDUsageDescription`. No software fallback or raw-key import. Lost records/device require recovery or revocation and new enrollment.
+
+## Direct software signer
+
+<a id="software-init" />
+
+```swift
+convenience init(keychainService: String,
+    consent: VegaSoftwareSigningConsent) throws
+init(store: any VegaSigningStore, consent: VegaSoftwareSigningConsent)
+```
+
+Requires `consent: .allowPrivateKeysInProcess`. Supports all four algorithms with `.software` protection. Default device-only Keychain storage requires an unlocked device and user presence. This is a separate storage path with no automatic migration to PRF records.
+
+## Credential metadata
+
+<a id="credential" />
+
+```swift
+public struct VegaSigningCredential: Codable, Equatable, Sendable {
+    public let version: Int
+    public let keyHandle: String
+    public let algorithm: VegaSigningAlgorithm
+    public let publicKey: Data
+    public let scope: String
+    public let purpose: VegaCredentialPurpose
+}
+```
+
+Persist the complete public `Codable` record (currently version 1). `keyHandle` is opaque storage identity. Decode it and rebuild the same provider/storage context to reopen; creating another credential generates another key. Do not modify metadata to change scope/purpose. Public metadata cannot reconstruct lost secret records.
+
+## createCredential
+
+<a id="create-credential" />
+
+```swift
+func createCredential(algorithm: VegaSigningAlgorithm, scope: String,
+    purpose: VegaCredentialPurpose) async throws -> VegaSigningCredential
+```
+
+`scope` is a nonempty deployment/wallet/signer binding. `purpose` is `.walletRoot` or `.delegate`; Winternitz is delegate-only. Concrete built-in providers default to `.delegate`. Durably save the returned public metadata and separately enroll its public key through the authorized program flow. Creation grants no onchain authority.
+
+## approveWalletChallenge
+
+<a id="approve-wallet-challenge" />
+
+```swift
+func approveWalletChallenge(_ challenge: Data,
+    credential: VegaSigningCredential, scope: String,
+    relyingPartyID: String, origin: String, authorizationKind: UInt8,
+    currentWinternitzPublicKey: Data? = nil) async throws -> VegaWalletAssertion
+```
+
+Pass the exact **32-byte prepared digest**, matching credential/scope and trusted RP/HTTPS origin. Winternitz needs authorization kind 14, 16 or 17 and the current finalized 41-byte onchain key; other algorithms use `nil`.
+
+Returns `VegaWalletAssertion` with algorithm, authenticator data, client-data JSON and signature. Preserve signed bytes; JSON binary fields use unpadded base64url. This synthetic wallet proof is never an account-authentication response. The host validates the reviewed request, deployment, wallet, authority, expiry and per-login generation before awaits/submission and retains the operation ID. Signing does not submit.
+
+## signAssertion
+
+<a id="sign-assertion" />
+
+```swift
+func signAssertion(_ message: Data, credential: VegaSigningCredential,
+    scope: String, currentWinternitzPublicKey: Data?) async throws -> Data
+```
+
+Low-level input is exactly **69 bytes**: authenticator data followed by client-data hash, not an arbitrary transaction/message. Credential metadata and scope must match persisted records. Winternitz requires the finalized current 41-byte key; concrete providers default it to `nil` for other algorithms. Returns raw signature bytes; prefer `approveWalletChallenge` to build the envelope.
+
+## normalizeSignature
+
+<a id="normalize-signature" />
+
+```swift
+func normalizeSignature(_ signature: Data,
+    algorithm: VegaSigningAlgorithm) async throws -> Data
+```
+
+Converts ES256 DER to 64-byte compact low-S; other algorithms retain the wire forms in the table. Preserve authenticator data/client-data JSON alongside the result. Checks cancellation around public-data runtime work; normalization does not establish request ownership or submit a transaction.
+
+## verify
+
+```swift
+func verify(algorithm: VegaSigningAlgorithm, message: Data,
+    publicKey: Data, signature: Data) async throws -> Bool
+```
+
+Verifies public-data signatures through the bundled crypto runtime, checking cancellation before and after. It does not validate a prepared operation's authority or freshness.
+
+## Winternitz recovery
+
+Before signing, the SDK durably burns the old secret and records successor/message; it persists the complete proof before returning. An identical retry under the old chain key returns the retained proof. After finalized successor confirmation, a distinct authorization can use the successor.
+
+A crash after burn but before proof persistence raises `recoveryRequired`: use owner-authorized recovery/removal, never reuse the old key. Separately reconcile uncertain transaction submission by its retained operation ID.
+
+## Storage requirements
+
+<a id="storage" />
+
+Custom stores must enforce exclusive access across every writer and synchronous durable checkpoints. Shared Keychain extensions must share the App Group lock directory. Preserve physical lock-file bindings: deleting, moving, restoring or replacing them makes associated records inaccessible. Store loss/rollback requires recovery or re-enrollment.
+
+Source: `VegaSigningProvider.swift`, `VegaSigningAlgorithm.swift`, `VegaPasskeySoftwareSigner.swift`, `VegaSoftwareSigner.swift`, `VegaSecureEnclaveSigner.swift` and `VegaSigningStore.swift` in `ios/Sources/Vegakey`.

@@ -1,0 +1,36 @@
+---
+title: activate
+sidebarToc: false
+description: Prove possession and submit activation for an approved pending signer.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Submit possession-proof activation for a pending signer. An already-active signer returns `active` without another transaction when the grant passes checks. The policy must be active and unexpired with a current enrollment epoch; a revoked signer rejects.
+
+## Usage
+
+```sh
+vega agent activate --agent claude --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+vega reconcile --agent claude --rpc "$RPC_URL" --payer /absolute/path/private-payer.json
+```
+
+## Options
+
+Requires a key selector (`--agent <id>` or `--key <path>`), `--rpc <url>` and a private mode-600 `--payer <path>`. Optional `--origin` defaults to the first immutable wallet origin. See [shared flags and parser rules](/cli-overview#shared-flags).
+
+Activation has no additional flags. It uses the shared wallet nonce and pays transaction fees from the payer, separately from the vault's spending balance.
+
+## Output and recovery
+
+A new submission returns `status: "submitted"`, its `signature` and a `next`
+reconciliation instruction. This does not establish finalized settlement.
+[Reconcile](/cli/reconcile) before another mutation, including after an uncertain
+error. See the shared [submission and recovery contract](/cli-wallet#submission-output).
+
+If already active and the grant passes activation checks, the command returns:
+
+```json
+{ "status": "active", "signature": null }
+```
+
+An unresolved journal blocks both paths. Reconcile first. Enrollment leaves a new signer pending; importing a binding does not change signer state. Login never activates it.

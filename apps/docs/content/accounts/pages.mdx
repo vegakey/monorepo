@@ -1,0 +1,125 @@
+---
+title: Account pages
+description: Choose an account surface and connect its navigation to trusted host actions.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Use `VegakeyAccountSurface` for sign-in, account management, agent access review and payment review. Your application supplies trusted request data and callbacks, with an account client for provider operations. Opening a page does not grant authority.
+
+Use [account configuration](/account-configuration) for mounting and [sign-in](/sign-in) for authentication.
+
+## Page map
+
+| Experience                | Surface configuration                          | User flow                                                                                                                       |
+| ------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in                   | `mode="sign-in"`                               | See all requested identity fields, then authenticate with a configured passkey or email adapter. Grants retain explicit review. |
+| Manage account            | `mode="account"`                               | Inspect the provider session's address and network, receive funds, load agent grants or sign out.                               |
+| Connect agent             | `mode="agent-access"` with `agentConnection`   | Run the CLI command and enter its code to review access in your account.                                                        |
+| Payment request           | `mode="payment-request"` with `paymentRequest` | Review the exact request. Deposit when funding is required or choose Pay when trusted funding state is ready.                   |
+| Deposit and Receive funds | Navigation within the account or payment flow  | Show the authenticated destination and copy its address or scan its QR.                                                         |
+
+## Open and close a surface
+
+Render the surface in your page, an accessible dialog or a popup document served from your application. The host owns opening, closing, focus return and client disposal. For dialogs, provide an accessible name and support Escape dismissal. For popups, handle blocked windows and focus an existing window instead of starting duplicate requests. A client does not automatically share its session between documents.
+
+Pass `onClose` and `onDeny` to dismiss your presentation. Deny does not invoke an approval handler or revoke an existing session. Closing must unmount the surface to invalidate pending local work and abort supported browser ceremonies. Use the [dialog example](/account-configuration#add-the-account-ui). An operation already accepted remotely can still complete. Check authoritative status before retrying a payment or another external action.
+
+Modal and popup presentations have the same authorization requirements. Their browser origin determines which [passkey RP IDs](/passkey-domains) are available.
+
+<a id="networks-and-wallet-authority" />
+
+## Actions
+
+Authentication identifies the person. Keep the exact recipient, amount, access,
+network and expiry visible before approving a separate action.
+
+| Action | Handler and enforcement |
+| --- | --- |
+| App grant | `onApproveSignIn(identity, signal)`; the host enforces the reviewed request. |
+| Payment | `onApprovePayment(request, signal)`; the trusted host authorizes and executes it. |
+| Provider agent grant | `client.grantAgentAccess(input)`; the provider checks scopes, expiry and revocation. |
+| Hosted message or action | The backend verifies and consumes a [hosted receipt](/hosted-reference). |
+| Wallet operation | The program verifies the root or active delegate proof and its policy. |
+
+A hosted receipt or cookie identity does not authorize program-wallet spending.
+Closing or denying a review cannot roll back an already accepted remote action.
+Retain its operation ID and reconcile before retrying.
+
+The provider session supplies the address and chain (`solana:mainnet`,
+`solana:devnet` or `solana:testnet`). Supply `network` for signed-out and cookie-only
+views; a provider session takes precedence. A network label does not provision a
+wallet deployment.
+
+## Manage account
+
+With `mode="account"`, a signed-out client offers passkey sign-in. An authenticated client shows its address and network, Deposit, Load agent access and Sign out. Loading grants calls `listAgentGrants()`. Revoke access calls `revokeAgentAccess()` and updates the confirmed result. The provider enforces expiry and revocation.
+
+The address display preserves the full value for copying. Optional `onVerifyPasskey(signal)` enables a separate verification action. A successful callback shows “Verified on this device”. Supply trusted verification in that callback. The label does not create a credential, link a wallet root or issue a grant. This interface does not list credentials stored by a device's passkey manager.
+
+Sending funds requires a wallet integration that can authorize the exact transfer. A provider session alone does not supply a transaction signer. Use the [SDK reference](/sdk-reference) for signing adapters and the [smart wallet program](/smart-contract) for program authority.
+
+## Deposit and Receive funds
+
+Funding starts from the authenticated session's `account.address` and `account.chain`. The UI never invents a receiving address. Deposit leads to Receive funds, which shows the full selectable address, Copy address and an open-amount `solana:<address>` QR. Clipboard failure leaves the address available for manual copying.
+
+The QR does not encode a cluster. Select the same network in the sending wallet and send only SOL through this native funding flow. Done or Back changes navigation; it does not confirm funding. The host must read trusted funding state again before marking a payment ready. Non-SOL requests require a host-provided `onDeposit` flow.
+
+## Payment request and Payment ready
+
+Supply an immutable `VegakeyPaymentRequestDetails` snapshot containing the request ID, formatted amount, currency, recipient, account label, network label, funding state and optional note. These are display details. Your trusted handler validates and executes the exact operation.
+
+| State                              | Available action      | Host contract                                                                           |
+| ---------------------------------- | --------------------- | --------------------------------------------------------------------------------------- |
+| Missing request                    | Error message         | Supply a validated request before approval.                                             |
+| Funding required                   | Reject or Deposit     | Reject calls `onDeny`. Deposit calls `onDeposit` or opens native SOL funding.           |
+| Ready                              | Reject or Pay         | Pay calls `onApprovePayment(request, signal)`.                                          |
+| Pending                            | Paying…               | Duplicate approval and rejection are blocked.                                           |
+| Handler resolved                   | Approved status       | Resolve only after authoritative confirmation. The surface does not execute a transfer. |
+| Handler rejected                   | Retry                 | Reconcile the prior outcome and deduplicate before executing again.                     |
+| Request changed or surface removed | Pending signal aborts | Honor cancellation where possible and reconcile remote completion.                      |
+
+Authenticate the person and verify the destination, amount, network and funding on your trusted service. The SDK has no `sendPayment` method. See the [React reference](/react-reference) for the payment types and callbacks.
+
+## Connect agent
+
+Use the native CLI setup to connect an agent to your wallet:
+
+```tsx
+<VegakeyAccountSurface
+	mode="agent-access"
+	agentConnection={{ accountUrl: "https://account.vegakey.org" }}
+	onClose={closeDialog}
+/>
+```
+
+No account client is required for setup. Choose your agent, run the displayed
+login command and enter its eight-character code. A complete code opens the
+account portal in a new tab. You can also use Open connection review if your
+browser blocks the tab. In your account, choose permissions and limits, review
+the request and approve with your passkey. Entering the code does not approve access.
+The agent keeps its private key on its device. See [CLI login](/cli-login).
+
+Supply the portal origin from trusted application configuration. Use HTTPS or a
+loopback development origin. Setup does not display a wallet network before the
+portal confirms the wallet binding.
+
+For provider-managed scope review, omit `agentConnection` and supply an account client plus `agentAccess` with an agent ID, nonempty scopes and a future epoch-millisecond expiry. A signed-out person signs in first. Explicit Approve calls `client.grantAgentAccess(input)`. Invalid signed-in requests disable approval.
+
+The provider must authenticate the account and agent and enforce scopes, expiry and revocation at each execution boundary. Grants cannot outlive their issuing session. Preparing a transaction does not authorize signing or sending it. See the [permission matrix](/permissions) for the distinction between provider scopes and on-chain policies.
+
+<a id="hosted-account-portal-grants" />
+<a id="on-chain-grants" />
+
+## On-chain grant discovery
+
+A grants view reads finalized policy, signer, revocation epoch and chain time together. Trusted-program and full-execution grants have no financial cap. Public discovery does not prove delegate-key possession, and refreshing never creates authority. Closed policies need retained snapshots or indexed events for history. See [grant discovery and history](/program-permissions#account-portal-grant-discovery) for fields and current-availability checks.
+
+## Troubleshooting and host prerequisites
+
+| Symptom | Next step |
+| --- | --- |
+| No account address | Confirm an address-bearing provider session; cookie identity alone has no address. |
+| Grant review cannot approve | Supply `onApproveSignIn` and validate the exact trusted request. |
+| Payment cannot approve | Supply ready funding state and `onApprovePayment`. |
+| Funding remains required | Recheck funding and replace the request snapshot. |
+| Grant read fails | Show the error and retry; do not display a false empty list. |

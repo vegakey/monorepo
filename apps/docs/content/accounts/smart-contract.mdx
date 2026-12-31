@@ -1,0 +1,90 @@
+---
+title: Wallet program
+description: Accounts, deployment trust and the program authority model.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+<a id="program-outline" />
+<a id="integrate-native-permissions" />
+<a id="additional-wallet-signers" />
+<a id="accounts-and-authority" />
+<a id="approve-and-execute" />
+<a id="grants-and-permissions" />
+<a id="local-development-and-validation" />
+
+The program verifies an exact owner approval or a scoped grant, then invokes a
+Solana program with the wallet's vault PDA as signer. The vault has no private key.
+Start with [owner approvals and grants](/owner-approvals-and-grants) to execute an action.
+
+**Status: deployed on Devnet and unaudited.** The hosted account runtime
+currently rejects public-cluster genesis, including Devnet. Program deployment
+does not validate SDK, hosted-runtime or iOS integration.
+Source support for an algorithm does not establish real-device compatibility;
+native ML-DSA authenticator compatibility remains unverified. The complete wallet
+is [not formally proved](/formal-verification).
+
+## Program IDs
+
+| Network        | Deployment                                                                                                                              | Program ID                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Local Surfpool | Local fixture                                                                                                                           | `54rAjxvhWJXsNns9a8dbapVLmsHppxbe9MmYSuZSE7E8` |
+| Devnet         | Deployed 2026-12-31; [Solana Explorer](https://explorer.solana.com/address/54rAjxvhWJXsNns9a8dbapVLmsHppxbe9MmYSuZSE7E8?cluster=devnet) | `54rAjxvhWJXsNns9a8dbapVLmsHppxbe9MmYSuZSE7E8` |
+| Mainnet-beta   | Not deployed                                                                                                                            | —                                              |
+
+The retained Localnet and Devnet deployments intentionally share the program ID.
+The Devnet ProgramData address is
+`7cVaE7yQNhGMeUDK56g2TLAmyZ6Yc2pAg1UTMbtqNbyE`; its genesis hash is
+`EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`. Use the address and network
+from trusted environment configuration.
+
+## Accounts
+
+| Account           | Purpose                                                                           |
+| ----------------- | --------------------------------------------------------------------------------- |
+| Wallet state      | Immutable root, deployment domain, RP ID/origins, activation and replay counters. |
+| Vault PDA         | Hold assets and supply signer authority during approved CPI.                      |
+| Signer record     | Bind a signature key or native authority to one immutable policy pointer.         |
+| Policy PDA        | Store limits, remaining budgets, validity, sequence and enrollment epoch.         |
+| Control PDA       | Store the wallet's scoped revocation epoch.                                       |
+| Subaccount record | Bind an isolated vault to parent-root authority.                                  |
+
+[Subaccounts](/subaccounts) use fresh parent-root approval. Delegates cannot
+administer the wallet. Missing or closed policy state never restores authority.
+
+## Enroll a root
+
+Allocate the exact rent-exempt, program-owned account using its retained keypair.
+Initialization binds the root key, nonzero domain, RP ID hash and immutable exact
+origin list, and creates inactive state. Root activation proves possession.
+Report readiness after finalized activation and an exact immutable-binding check.
+
+The root cannot rotate. Initialization does not verify registration attestation or
+establish a person's identity. Use the [lifecycle example](/onchain/lifecycle-example)
+and [initialization builders](/onchain/inline-builders).
+
+## Cluster and deployment trust
+
+Pin the intended RPC and independently trusted genesis hash, program ID and
+deployment domain before enrollment or signing. Localnet and Devnet currently
+share a program ID, so this address alone does not identify the cluster. Runtime
+wallet operations do not query the RPC genesis hash. A signed domain is an
+application commitment; it cannot prove cluster identity. Distinct deployment
+domains and trusted RPC/genesis bindings reduce cross-cluster confusion, but
+copied program, wallet, domain and nonce state can still permit assertion replay
+across clusters.
+
+An executable program check does not pin bytecode or verify upgrade authority.
+Verify both separately. Generated IDL addresses are schema placeholders, not
+deployments. Pin compatible SDK and wire artifacts to the actual deployment.
+
+## Source layout
+
+The program uses Pinocchio with fixed little-endian layouts, without Anchor.
+Runtime handlers and state layouts under `programs/vega/src/` define behavior.
+`programs/vega/scripts/lib/wallet-idl.ts` maintains the Codama model; `idl/` and
+`clients/` contain generated wire artifacts. The model is maintained against Rust,
+not extracted from Rust structs.
+
+Use [program clients](/program-clients) for wire account order and native CPI,
+[signature verification](/signature-verification) for proof and replay rules, and
+[execution](/transaction-execution) for submission and recovery.

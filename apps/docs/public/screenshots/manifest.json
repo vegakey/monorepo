@@ -1,0 +1,31 @@
+{
+	"source": "apps/playground/scripts/capture-docs.mjs",
+	"network": "devnet",
+	"viewport": {
+		"width": 1440,
+		"height": 1080
+	},
+	"captures": [
+		{
+			"file": "playground-glass.png",
+			"query": "color=glass&radius=pill&size=md",
+			"label": "Glass, medium, XXL corners"
+		},
+		{
+			"file": "playground-white-square.png",
+			"query": "color=white&radius=none&size=md&fontWeight=600",
+			"label": "White, medium, square corners, semibold"
+		},
+		{
+			"file": "playground-blue.png",
+			"query": "color=blue&radius=md&size=lg&fontWeight=500",
+			"label": "Vegakey blue, large, medium corners"
+		},
+		{
+			"file": "playground-icon-only.png",
+			"query": "color=glass&radius=pill&size=md&iconOnly=true",
+			"label": "Glass, icon only"
+		}
+	],
+	"pages": ["sign-in.png", "sign-in-review.png"]
+}

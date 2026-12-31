@@ -1,0 +1,217 @@
+---
+title: Your first wallet transaction
+description: Run a local application, approve wallet access and confirm your first SOL payment.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Run the repository's vanilla wallet-session starter against the local account
+service and Surfpool ledger. You will approve a finite delegate, activate it,
+send 0.001 SOL and recover its operation after a reload. Use local test funds.
+
+The account passkey approves access. The starter's separate delegate signs the
+payment, the vault supplies its program authority, and a sponsor pays fees.
+See [the authority model](/smart-contract#accounts) for those roles.
+
+## Start the local services
+
+Open a repository checkout. Install Bun 1.3.14, Just, Node.js 24, Rust/Cargo,
+the Solana CLI including `cargo-build-sbf` and `solana-keygen`, Surfpool 1.7.0,
+OpenSSL and Docker with Compose. Keep Docker running. Sponsorship uses Kora
+3.0.0, through Docker when no native `kora` executable is installed.
+
+From the repository root, prepare a fresh checkout:
+
+```sh
+just install
+cp -n .env.example .env
+openssl rand -hex 32
+```
+
+Put the generated value in `BETTER_AUTH_SECRET` in the ignored root `.env`.
+Keep an existing secret stable. The template supplies local database, origins
+and passkey RP settings; no cloud or email-delivery credentials are needed.
+
+```sh
+just db-up
+just db-migrate
+just auth-bootstrap-browser
+just design-system-build
+just dev
+```
+
+Leave this terminal running. The launcher builds and verifies the wallet
+program, starts or reuses Localnet, starts sponsorship and launches the sites.
+Use the Account and Playground URLs printed by Portless. Its first run can
+request local certificate trust. Defaults are
+`https://account.vegakey.localhost` and
+`https://playground.vegakey.localhost`; linked worktrees can use other URLs.
+Keep the configured origins and RP ID aligned with those printed URLs.
+
+Open Playground, sign in with your email and complete its first-passkey wallet
+setup. Without an email provider, retrieve the local code from another terminal:
+
+```sh
+curl --get http://127.0.0.1:8788/api/v1/account/dev/otp \
+  --data-urlencode 'email=you@example.com'
+```
+
+Use the same email you entered. Enroll the ordinary ES256 passkey for this
+walkthrough. If interrupted after registration, choose **Finish wallet setup**
+with the same credential. [Account passkeys](/passkeys#enroll-or-sign-in)
+explains this flow. Sign in at the printed Account URL with the same account
+before opening the starter's approval popup.
+
+## Configure the starter
+
+In a second terminal at the repository root, build the shared packages. The
+workspace-link helper needs all three even for the vanilla starter:
+
+```sh
+just sdk-build
+just react-build
+just design-system-build
+cd examples/vanilla-wallet-session
+bun install
+cp -n .env.example .env
+just example-vanilla-wallet-session-setup-workspace
+```
+
+This starter has its own `.env`; it does not inherit the root file. Read the
+public bindings from the local gateway started by `just dev`:
+
+```sh
+curl --fail http://127.0.0.1:8082/config
+curl --fail http://127.0.0.1:8082/sponsorship \
+  -H 'Content-Type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"getPayerSigner","params":[]}'
+```
+
+Copy `programAddress` and `genesisHash` from the first response, and
+`result.signer_address` from the second. Fill the starter's `.env`, replacing
+the three `REPLACE_...` values and using the actual printed Account origin:
+
+```dotenv
+APP_ORIGIN=http://127.0.0.1:3000
+ACCOUNT_ORIGIN=https://account.vegakey.localhost
+WALLET_ASSERTION_ORIGIN=https://account.vegakey.localhost
+WALLET_RPC_URL=http://127.0.0.1:8899
+WALLET_GENESIS_HASH=REPLACE_WITH_LOCAL_GENESIS_HASH
+WALLET_PROGRAM_ADDRESS=REPLACE_WITH_LOCAL_PROGRAM_ADDRESS
+SPONSOR_URL=http://127.0.0.1:8082/sponsorship
+SPONSOR_KEY=local-gateway-no-auth
+SPONSOR_SIGNER_ADDRESS=REPLACE_WITH_LOCAL_SPONSOR_ADDRESS
+```
+
+`WALLET_ASSERTION_ORIGIN` is the wallet's allowed account assertion origin,
+not the starter's origin. Match the account service's deployment pins exactly.
+Use the direct local RPC above so it matches the account's delivered binding.
+
+`local-gateway-no-auth` is a non-secret placeholder required by the starter's
+server configuration. This loopback development gateway does not authenticate
+incoming API-key headers; it supplies the real Kora key internally. Keep that
+setup on the local machine. For a separately operated sponsor, use its actual
+server-only credential and the [sponsorship contract](/fee-sponsorship).
+
+Run the starter:
+
+```sh
+just example-vanilla-wallet-session-dev
+```
+
+Open `http://127.0.0.1:3000` exactly. The starter fetches public configuration
+from `/api/config` and uses its server's `/api/sponsor` route. Sponsor
+credentials stay on the server. See [React and Next.js](/react-and-nextjs)
+to use the other starters.
+
+## Prepare a recipient and approve access
+
+In a terminal at the repository root, create a test recipient and fund it so
+the small transfer goes to an existing rent-funded account:
+
+```sh
+solana-keygen new --no-bip39-passphrase \
+  --outfile programs/vega/.surfpool/first-payment-recipient.json
+recipient=$(solana-keygen pubkey programs/vega/.surfpool/first-payment-recipient.json)
+solana airdrop 1 "$recipient" --url http://127.0.0.1:8899 --commitment finalized
+solana balance "$recipient" --url http://127.0.0.1:8899 --commitment finalized
+```
+
+Reuse that file if it already exists. Keep it in the ignored local ledger
+directory. The last command should show 1 SOL for a new recipient.
+
+In the starter, choose **Review wallet access**. The account popup lets you
+choose the policy. Select SOL transfers to this recipient, a total budget of
+0.01 SOL, a finite transaction count such as 10, and an expiry such as one hour.
+Review the wallet, delegate key, recipient and limits, then approve with the
+main passkey. The starter calls `authorize()` directly from the click so the
+popup can open.
+
+Approval returns a public binding and leaves the delegate pending. Copy its
+`binding.wallet.address` from the result shown by the vanilla starter; this is
+the receiving address. `binding.wallet.walletAddress` identifies wallet state.
+
+## Fund the vault and activate
+
+Set `vault` to that returned receiving address in your terminal:
+
+```sh
+vault=REPLACE_WITH_BINDING_VAULT_ADDRESS
+solana airdrop 1 "$vault" --url http://127.0.0.1:8899 --commitment finalized
+solana balance "$vault" --url http://127.0.0.1:8899 --commitment finalized
+```
+
+The local sponsor is already funded by its launcher. Its SOL pays fees and
+permitted rent; the vault's SOL funds this payment. More detail is in
+[Receive and fund your wallet](/fund-your-wallet).
+
+Choose **Activate approved access** and wait for a confirmed operation outcome.
+The starter waits for the SDK's finalized result. An active delegate can spend
+only within its approved policy. Resolve any pending operation before continuing.
+
+## Send and check the result
+
+Enter the same recipient and **1000000** in the **Lamports** field. That is
+0.001 SOL. Choose **Send SOL** once. The starter saves a business operation ID
+before calling the SDK and waits for the result.
+
+Copy its transaction signature and check it, replacing the placeholder:
+
+```sh
+solana confirm REPLACE_WITH_PAYMENT_SIGNATURE --verbose \
+  --url http://127.0.0.1:8899 --commitment finalized
+solana balance "$recipient" --url http://127.0.0.1:8899 --commitment finalized
+solana balance "$vault" --url http://127.0.0.1:8899 --commitment finalized
+```
+
+Check that the transaction succeeded. With fresh accounts and no other activity,
+the recipient now has 1.001 SOL and the vault has 0.999 SOL. Sponsorship pays the
+transaction fee separately. [Send SOL and SPL tokens](/send-payments) shows the
+underlying calls and token-account preparation.
+
+## Reload and recover
+
+Reload the starter. It recreates the same client, restores its retained binding
+and checks any saved payment operation. **Reload authority and recover operation**
+performs the same recovery explicitly.
+
+To exercise interruption, reload immediately after clicking **Send SOL** on
+a second permitted payment. Keep its operation ID and let recovery resolve the
+original attempt. A pending result blocks another mutation. The payment can have
+landed even if the browser missed the response; never submit a replacement just
+because the wait timed out. See [operation recovery](/session-lifecycle#recover-a-durable-operation).
+
+Finish by revoking the starter's grant on the Account portal's Grants page.
+**Disconnect locally** retains the key and recovery state and does not revoke
+authority. Keep the database, ledger, passkey and retained browser state when
+restarting this walkthrough.
+
+| If you see                        | Check                                                                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Service configuration unavailable | `just dev` is still running; gateway config and signer requests succeed; starter `.env` is filled and its server was restarted. |
+| Popup blocked or origin mismatch  | Use the exact app URL, allow the popup and match the printed Account/assertion origins and existing wallet policy.              |
+| Deployment mismatch               | Restore the original ledger/program binding. Changing an RPC or signing in again does not migrate a wallet.                     |
+| Insufficient funds                | Inspect vault spending funds and sponsor fee/rent funding separately.                                                           |
+| Pending or uncertain outcome      | Recover the same operation and signature before another mutation.                                                               |
+
+The [error guide](/errors) covers interrupted approval delivery and other
+recoverable failures.

@@ -1,0 +1,17 @@
+{
+	"name": "@vegakey/example-wallet-shared",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@vegakey/sdk": "link:../../packages/sdk",
+		"@vegakey/design-system": "link:../../packages/design-system",
+		"react": "^19.1.0",
+		"@vegakey/react": "link:../../packages/react"
+	},
+	"devDependencies": {
+		"vite": "^7.0.2",
+		"@types/react": "^19.1.8",
+		"@types/node": "^22.0.0"
+	}
+}

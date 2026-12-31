@@ -1,0 +1,270 @@
+---
+title: Create and consume a grant in one transaction
+description: Enroll a native authority and spend its one-use SOL grant atomically.
+"og:image": https://vegakey.org/open-graph.png
+---
+
+Create a native authority grant and execute its first action in the same Solana
+transaction with the portable SDK builders. Native enrollment makes the record
+active immediately, so execution can follow enrollment without a separate
+activation transaction. This guide creates a grant for one 0.01 SOL transfer to
+one recipient, then uses its entire budget.
+
+Use an initialized, activated wallet on a compatible deployment and the
+SDK-compatible `@solana/web3.js` v3. See [Program clients](/program-clients) for setup.
+
+## Arrange the instructions
+
+The transaction contains these instructions in order:
+
+1. System Program account creation for a fresh, program-owned native signer record.
+2. The canonical ES256 precompile verifying the wallet root's enrollment approval.
+3. Native enrollment, inline tag `146`, binding the record, authority and policy.
+4. Native execution, tag `23`, spending under that new policy at sequence `0`.
+
+The ES256 verifier must immediately precede enrollment. The enrollment builder
+includes the readonly Instructions sysvar as its last account. Native execution
+uses the authority's runtime signature and needs no WebAuthn proof or precompile.
+
+Assemble one transaction; `client.createGrant()` then `client.execute()` would
+submit separate operations. This example uses a Solana wallet key. For program
+PDA invocation and cryptographic activation, see [Native authorities](/onchain/native-authorities).
+
+## Build the approval and execution
+
+Read the wallet's current nonce, immutable domain, ES256 public key and assertion
+policy from verified finalized state on the pinned program and chain. Read
+finalized chain time in Unix seconds for `chainTime`. Derive the vault from that
+same wallet. Fund the vault for the payment and an external payer for fees and
+rent. The payer must differ from the vault.
+
+Retain a fresh signer-record keypair and a native authority keypair. The record
+address identifies this grant; the authority address identifies who can use it.
+They must differ from each other and the protected wallet, program, policy,
+control and vault addresses. Supply a separate recipient address.
+
+The maintained example below accepts raw 32-byte addresses. Its
+`requestAssertion` callback requests the retained root ES256 credential for the
+supplied challenge, for example with
+[`requestPasskeyWalletAssertion`](/onchain/challenge#requestpasskeywalletassertion), explicitly selecting
+`PasskeyWalletAlgorithm.Es256`. `rootPublicKey` is the compressed 33-byte root
+key; `rootPolicy` contains the enrolled RP ID hash and selected allowed origin.
+Review the authority, recipient, amount and expiry before requesting approval.
+
+{/* docs-example: examples/atomic-native-grant.ts */}
+
+```ts
+import {
+	PasskeyWalletAlgorithm,
+	createPasskeyWalletChallenge,
+	createPasskeyWalletEs256VerifyInstruction,
+	createPasskeyWalletInlineEnrollNativeAuthorityInstruction,
+	createPasskeyWalletNativeExecuteInstruction,
+	derivePasskeyWalletPermissionAddresses,
+	encodePasskeyWalletEnrollNativeAuthorityAction,
+	encodePasskeyWalletEs256Authorization,
+	owners,
+	permissions,
+	sol,
+	type PasskeyWalletAssertion,
+	type PasskeyWalletAssertionPolicy,
+	type PasskeyWalletAuthorization,
+	type PasskeyWalletCpiAction,
+} from "@vegakey/sdk/passkey-wallet";
+
+export async function buildAtomicNativeGrant(input: {
+	programAddress: Uint8Array;
+	walletAddress: Uint8Array;
+	vaultAddress: Uint8Array;
+	payerAddress: Uint8Array;
+	signerAddress: Uint8Array;
+	authorityAddress: Uint8Array;
+	recipientAddress: Uint8Array;
+	domain: Uint8Array;
+	nonce: bigint;
+	chainTime: bigint;
+	rootPublicKey: Uint8Array;
+	rootPolicy: PasskeyWalletAssertionPolicy;
+	requestAssertion: (challenge: Uint8Array) => Promise<PasskeyWalletAssertion>;
+}) {
+	const amount = sol("0.01");
+	const expiry = input.chainTime + 300n;
+	const policy = permissions.transfers({
+		validFrom: input.chainTime,
+		validUntil: expiry,
+		maxTransactions: 1n,
+		nativeSol: { total: amount },
+		recipients: owners([input.recipientAddress]),
+	});
+	const addresses = await derivePasskeyWalletPermissionAddresses(input);
+	const enrollment = {
+		...input,
+		...addresses,
+		grantId: input.nonce,
+		policy,
+		rootAlgorithm: PasskeyWalletAlgorithm.Es256,
+	};
+	const authorization: PasskeyWalletAuthorization = {
+		programAddress: input.programAddress,
+		walletAddress: input.walletAddress,
+		domain: input.domain,
+		nonce: input.nonce,
+		expiry,
+		kind: 18,
+		action: encodePasskeyWalletEnrollNativeAuthorityAction(enrollment),
+	};
+	const assertion = await input.requestAssertion(await createPasskeyWalletChallenge(authorization));
+	const authorizationPayload = await encodePasskeyWalletEs256Authorization(
+		authorization,
+		assertion,
+		input.rootPolicy,
+	);
+	// System Program transfer: u32 tag 2 followed by u64 lamports, little endian.
+	const transferData = new Uint8Array(12);
+	const view = new DataView(transferData.buffer);
+	view.setUint32(0, 2, true);
+	view.setBigUint64(4, amount, true);
+	const action: PasskeyWalletCpiAction = {
+		targetProgram: new Uint8Array(32),
+		accounts: [
+			{ address: input.vaultAddress, isSigner: true, isWritable: true },
+			{ address: input.recipientAddress, isSigner: false, isWritable: true },
+		],
+		data: transferData,
+	};
+	return {
+		policyAddress: addresses.policyAddress,
+		instructions: [
+			await createPasskeyWalletEs256VerifyInstruction({
+				publicKey: input.rootPublicKey,
+				assertion,
+			}),
+			createPasskeyWalletInlineEnrollNativeAuthorityInstruction({
+				...enrollment,
+				authorizationPayload,
+			}),
+			createPasskeyWalletNativeExecuteInstruction({
+				...enrollment,
+				sequence: 0n,
+				expiry,
+				action,
+			}),
+		],
+	};
+}
+```
+
+Enrollment uses wallet nonce `N` as `grantId` and advances it to `N + 1`.
+Execution uses policy sequence `0`, advances that sequence to `1` and the wallet
+nonce to `N + 2`. The owner sequence advances only for the root action.
+
+The grant permits one transaction and 0.01 SOL to the chosen recipient before
+the five-minute deadline. Root approval binds the policy; the authority's outer
+signature binds the exact transfer.
+
+## Assemble one transaction
+
+The host supplies `connection`, funded `payer`, fresh `record`, native
+`authority`, and verified `program` public key. `built` is the result of
+`buildAtomicNativeGrant`, using those same addresses. `savePending` durably stores
+the signed transaction bytes and blockhash validity window before broadcast.
+
+```ts
+import { Buffer } from "buffer";
+import {
+	SystemProgram,
+	PublicKey,
+	TransactionInstruction,
+	TransactionMessage,
+	VersionedTransaction,
+} from "@solana/web3.js";
+import {
+	PASSKEY_WALLET_NATIVE_AUTHORITY_SIZE,
+	type PasskeyWalletInstruction,
+} from "@vegakey/sdk/passkey-wallet";
+
+function toWeb3(instruction: PasskeyWalletInstruction) {
+	return new TransactionInstruction({
+		programId: new PublicKey(instruction.programAddress),
+		keys: instruction.accounts.map((account) => ({
+			pubkey: new PublicKey(account.address),
+			isSigner: account.isSigner,
+			isWritable: account.isWritable,
+		})),
+		data: Buffer.from(instruction.data),
+	});
+}
+
+const createRecord = SystemProgram.createAccount({
+	fromPubkey: payer.publicKey,
+	newAccountPubkey: record.publicKey,
+	lamports: await connection.getMinimumBalanceForRentExemption(
+		PASSKEY_WALLET_NATIVE_AUTHORITY_SIZE,
+	),
+	space: PASSKEY_WALLET_NATIVE_AUTHORITY_SIZE, // 416 bytes
+	programId: program,
+});
+const latest = await connection.getLatestBlockhash("finalized");
+const message = new TransactionMessage({
+	payerKey: payer.publicKey,
+	recentBlockhash: latest.blockhash,
+	instructions: [createRecord, ...built.instructions.map(toWeb3)],
+}).compileToV1Message({
+	computeUnitLimit: 1_400_000,
+	loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
+	priorityFeeLamports: 0n,
+});
+const transaction = new VersionedTransaction(message);
+await transaction.sign([payer, record, authority]);
+const wire = transaction.serialize();
+if (wire.length > 4096) throw new Error("Transaction exceeds the v1 size limit.");
+const simulation = await connection.simulateTransaction(transaction, {
+	sigVerify: true,
+	commitment: "finalized",
+});
+if (simulation.value.err) {
+	throw new Error(`Simulation failed: ${JSON.stringify(simulation.value.err)}`);
+}
+await savePending({ wire, ...latest });
+const signature = await connection.sendRawTransaction(wire, {
+	skipPreflight: false,
+	preflightCommitment: "finalized",
+	maxRetries: 0n,
+});
+const result = await connection.confirmTransaction({ signature, ...latest }, "finalized");
+if (result.value.err) {
+	throw new Error(`Transaction failed: ${JSON.stringify(result.value.err)}`);
+}
+```
+
+The record keypair signs account creation and enrollment. The authority signs
+native execution. The payer signs to fund fees and rent. The root's WebAuthn proof
+is carried inline; the vault never signs the outer transaction. A wallet adapter
+can replace the authority keypair signature if it preserves the exact message
+and every existing signature.
+
+Enrollment creates or funds the canonical policy and control PDAs using the
+external payer. Allocate only the fresh signer record yourself; do not create
+policy or control accounts as keypair accounts. Keep the builder's account
+order and privileges when converting instructions.
+
+## Confirm the result and recover
+
+After finalized success, verify the recipient payment and read the grant with
+[`getGrant`](/onchain/execution-and-grants#getgrant). Its policy sequence is `1`,
+its remaining transaction count and SOL budget are zero, and it is no longer
+executable. Consuming the grant does not close its accounts or reclaim rent.
+Use [grant cleanup](/grant-closures) after expiry, or revoke the grant with the
+root before closing its inactive policy and signer record as described in
+[Grant lifecycle](/grant-lifecycle). Exhaustion alone does not permit cleanup.
+
+If execution fails, Solana rolls back account creation, enrollment, the payment
+and their state changes together. Transaction fees can still be charged. A stale
+root nonce, expired approval, insufficient vault balance or policy mismatch
+therefore leaves no newly enrolled grant from this transaction.
+
+If broadcast or confirmation times out, retain the signed wire, signature and
+validity window. Reconcile that exact transaction before rebuilding; a lost
+response may still mean the payment finalized. Follow
+[Transaction recovery](/onchain/transaction-recovery) for identical-byte resubmission,
+finalized expiry and fresh-approval rules.
